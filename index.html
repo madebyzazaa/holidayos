@@ -1,0 +1,2802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HOLIDAY.OS // SANTA DROP (12.25.26)</title>
+  <style>
+    /* ==========================================================
+       1. VISUAL IDENTITY & DESIGN TOKENS (100% Inline, Zero Deps)
+       ========================================================== */
+    :root {
+      --bg: #060807;
+      --surface: #0c0f0e;
+      --surface-2: #111514;
+      --border: #232a27;
+      --emerald: #00f59b;
+      --emerald-dim: rgba(0, 245, 155, 0.14);
+      --emerald-glow: rgba(0, 245, 155, 0.36);
+      --crimson: #ff3b5c;
+      --ink: #f5f5f7;
+      --muted: #8b9690;
+      --font-display: "Arial Black", Impact, "Trebuchet MS", system-ui, -apple-system, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-mono);
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to right, rgba(0, 245, 155, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 245, 155, 0.04) 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: var(--ink);
+      overflow-x: hidden;
+    }
+
+    body.intro-locked {
+      overflow: hidden;
+      height: 100vh;
+    }
+
+    .hidden { display: none !important; }
+    .font-display { font-family: var(--font-display); }
+
+    /* CRT Scanlines */
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 120;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.12) 0px,
+        rgba(0, 0, 0, 0.12) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      opacity: 0.42;
+    }
+
+    /* Full-screen Confetti FX Canvas */
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 115;
+    }
+
+    /* Concealing Flash Curtain (transparent at load) */
+    #flash-curtain {
+      position: fixed;
+      inset: 0;
+      z-index: 110;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at center, #ffffff 0%, var(--emerald) 42%, var(--crimson) 100%);
+      transition: opacity 0.25s ease;
+    }
+    #flash-curtain.bang {
+      opacity: 1;
+      transition: opacity 0.04s linear;
+    }
+
+    /* L-Bracket Corner Frames */
+    .bracket-panel {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 20px;
+    }
+    .bracket-panel::before,
+    .bracket-panel::after {
+      content: "";
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      pointer-events: none;
+    }
+    .bracket-panel::before {
+      top: -1px;
+      left: -1px;
+      border-top: 2px solid var(--emerald);
+      border-left: 2px solid var(--emerald);
+    }
+    .bracket-panel::after {
+      bottom: -1px;
+      right: -1px;
+      border-bottom: 2px solid var(--emerald);
+      border-right: 2px solid var(--emerald);
+    }
+
+    /* ==========================================================
+       2. AUDIO-SYNCED INTRO OVERLAY STAGES
+       ========================================================== */
+    #intro-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      background: var(--bg);
+      transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.77, 0, 0.175, 1);
+    }
+    #intro-overlay.dismissed {
+      opacity: 0;
+      transform: translateY(-100%);
+      pointer-events: none;
+    }
+
+    .stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    .stage.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Clean Standby Launch Card (ONLY PLAY INTRO ->) */
+    #stage-standby { z-index: 15; text-align: center; }
+    .standby-card {
+      position: relative;
+      max-width: 470px;
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 32px 24px;
+    }
+    .standby-card::before,
+    .standby-card::after {
+      content: "";
+      position: absolute;
+      width: 12px;
+      height: 12px;
+    }
+    .standby-card::before { top: -1px; left: -1px; border-top: 2px solid var(--emerald); border-left: 2px solid var(--emerald); }
+    .standby-card::after { bottom: -1px; right: -1px; border-bottom: 2px solid var(--emerald); border-right: 2px solid var(--emerald); }
+    .standby-title { margin: 0 0 10px; font-family: var(--font-display); font-size: clamp(24px, 6vw, 34px); line-height: 1.05; }
+    .standby-sub { margin: 0 0 24px; font-size: 12px; line-height: 1.65; color: var(--muted); }
+
+    .launch-btn {
+      font-family: var(--font-display);
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 14px 28px;
+      background: var(--emerald);
+      border: 1px solid var(--emerald);
+      color: #060807;
+      cursor: pointer;
+      box-shadow: 0 0 28px var(--emerald-glow);
+      transition: transform 0.12s ease, background 0.18s ease;
+    }
+    .launch-btn:hover { background: #ffffff; border-color: #ffffff; }
+    .launch-btn:active { transform: scale(0.96); }
+
+    /* Stage 1 (0.0s - 2.35s): Red Christmas Flash */
+    #stage-red { z-index: 20; background-color: var(--crimson); text-align: center; overflow: hidden; }
+    #stage-red.beat-flash { animation: redSlamFlash 0.2s ease-out; }
+    @keyframes redSlamFlash {
+      0% { filter: brightness(1.38); }
+      100% { filter: brightness(1); }
+    }
+    .red-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.28em;
+      color: #060807;
+      background: var(--emerald);
+      padding: 5px 14px;
+      margin-bottom: 18px;
+      text-transform: uppercase;
+    }
+    .red-headline {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(34px, 9.5vw, 86px);
+      line-height: 0.94;
+      color: #ffffff;
+      text-transform: uppercase;
+      letter-spacing: -0.02em;
+    }
+    .red-word {
+      display: inline-block;
+      opacity: 0;
+      transform: translateY(24px) scale(0.9);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+    }
+    .red-word.show { opacity: 1; transform: translateY(0) scale(1); }
+
+    /* Stage 2 (2.35s - 3.00s): Diagonal Black Swipe */
+    #stage-swipe {
+      position: fixed;
+      inset: -10%;
+      z-index: 45;
+      pointer-events: none;
+      background: var(--bg);
+      border-left: 4px solid var(--emerald);
+      border-right: 4px solid var(--crimson);
+      transform: translateX(-115%) skewX(-12deg);
+    }
+    #stage-swipe.swiping {
+      transition: transform 0.28s cubic-bezier(0.77, 0, 0.175, 1);
+      transform: translateX(0%) skewX(-12deg);
+    }
+    #stage-swipe.cleared {
+      transition: transform 0.28s cubic-bezier(0.77, 0, 0.175, 1);
+      transform: translateX(120%) skewX(-12deg);
+    }
+
+    /* Stage 3 (3.00s - 7.35s): "YOU WANT BLACK..." + Exploding Red Gift */
+    #stage-gifts { z-index: 25; overflow: hidden; }
+    #ywb-panel {
+      text-align: center;
+      max-width: 860px;
+      width: 100%;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    #ywb-panel.hide {
+      opacity: 0;
+      transform: scale(0.92);
+      pointer-events: none;
+      position: absolute;
+    }
+    .ywb-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.28em;
+      color: var(--emerald);
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    .ywb-headline {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(36px, 10vw, 90px);
+      line-height: 0.94;
+      color: var(--ink);
+      text-transform: uppercase;
+      letter-spacing: -0.02em;
+    }
+    .ywb-word {
+      display: inline-block;
+      opacity: 0;
+      transform: translateY(28px) scale(0.9);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+    }
+    .ywb-word.show { opacity: 1; transform: translateY(0) scale(1); }
+    #ywb-black.show {
+      color: var(--crimson);
+      text-shadow: 4px 4px 0 rgba(0, 245, 155, 0.35);
+      animation: blackGlitch 0.45s steps(2, end) infinite;
+    }
+    @keyframes blackGlitch {
+      0%, 82%, 100% { transform: translate(0, 0); text-shadow: 4px 4px 0 rgba(0, 245, 155, 0.35); }
+      86% { transform: translate(-4px, 1px); text-shadow: -4px -2px 0 var(--emerald), 4px 2px 0 var(--crimson); }
+      92% { transform: translate(4px, -1px); text-shadow: 3px -2px 0 var(--emerald), -3px 2px 0 var(--crimson); }
+    }
+
+    #gift-blast-wrap {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    #gift-blast-wrap.show {
+      display: flex;
+      animation: giftPopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes giftPopIn {
+      0% { opacity: 0; transform: scale(0.45); }
+      70% { opacity: 1; transform: scale(1.08); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    #hero-gift {
+      width: min(240px, 62vw);
+      height: min(220px, 56vw);
+      transform-origin: center bottom;
+      filter: drop-shadow(0 24px 44px rgba(255, 59, 92, 0.38));
+      will-change: transform;
+    }
+    #hero-gift.shake-1 { animation: giftShake1 0.14s linear infinite; }
+    #hero-gift.shake-2 { animation: giftShake2 0.09s linear infinite; }
+    #hero-gift.shake-3 { animation: giftShake3 0.06s linear infinite; }
+    @keyframes giftShake1 {
+      0% { transform: translate(0, 0) rotate(0deg); }
+      25% { transform: translate(-4px, 0) rotate(-3deg); }
+      75% { transform: translate(4px, 0) rotate(3deg); }
+      100% { transform: translate(0, 0) rotate(0deg); }
+    }
+    @keyframes giftShake2 {
+      0% { transform: translate(0, 0) rotate(0deg) scale(1.04); }
+      25% { transform: translate(-8px, -3px) rotate(-6deg) scale(1.05); }
+      50% { transform: translate(0, 3px) rotate(0deg) scale(1.04); }
+      75% { transform: translate(8px, -2px) rotate(6deg) scale(1.06); }
+      100% { transform: translate(0, 0) rotate(0deg) scale(1.04); }
+    }
+    @keyframes giftShake3 {
+      0% { transform: translate(0, 0) rotate(0deg) scale(1.1); }
+      20% { transform: translate(-12px, -5px) rotate(-9deg) scale(1.14); }
+      40% { transform: translate(11px, 4px) rotate(9deg) scale(1.12); }
+      60% { transform: translate(-10px, 5px) rotate(-7deg) scale(1.16); }
+      80% { transform: translate(12px, -4px) rotate(8deg) scale(1.14); }
+      100% { transform: translate(0, 0) rotate(0deg) scale(1.1); }
+    }
+    .gift-sub-label {
+      margin-top: 22px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.28em;
+      color: var(--emerald);
+      text-transform: uppercase;
+    }
+
+    /* Stage 4 (7.35s+): Replica HOLIDAY.OS Welcome Screen with Double-Shake CTA */
+    #stage-welcome {
+      z-index: 30;
+      justify-content: space-between;
+      background-image:
+        radial-gradient(circle at 50% 48%, rgba(0, 245, 155, 0.09), transparent 48%),
+        linear-gradient(to right, rgba(0, 245, 155, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 245, 155, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 28px 28px, 28px 28px;
+    }
+    .welcome-top, .welcome-bottom {
+      width: 100%;
+      max-width: 1100px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: var(--muted);
+    }
+    .welcome-live { display: inline-flex; align-items: center; gap: 8px; color: var(--emerald); font-weight: 700; }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
+    .welcome-center { text-align: center; max-width: 720px; margin: 0 auto; }
+    .welcome-badge {
+      display: inline-block;
+      border: 1px solid var(--border);
+      background: rgba(12, 15, 14, 0.85);
+      padding: 7px 18px;
+      font-size: 11px;
+      letter-spacing: 0.24em;
+      color: var(--ink);
+      margin-bottom: 20px;
+    }
+    .welcome-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(38px, 10vw, 84px);
+      line-height: 0.95;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .welcome-title .dot { color: var(--emerald); }
+    .welcome-sub {
+      margin: 16px auto 34px;
+      max-width: 480px;
+      font-size: 12px;
+      letter-spacing: 0.2em;
+      line-height: 1.7;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    #btn-burti {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 34px;
+      border-radius: 999px;
+      border: none;
+      background: var(--emerald);
+      color: #060807;
+      font-family: var(--font-display);
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 32px var(--emerald-glow), 0 0 68px rgba(0, 245, 155, 0.18);
+      will-change: transform;
+    }
+    #btn-burti:hover { background: #ffffff; }
+
+    #btn-burti.beat-punch {
+      animation: burtiSinglePunch 0.17s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes burtiSinglePunch {
+      0% {
+        transform: translate(0, 0) scale(1) rotate(0deg);
+        box-shadow: 0 0 32px var(--emerald-glow), 0 0 68px rgba(0, 245, 155, 0.18);
+      }
+      35% {
+        transform: translate(-5px, -3px) scale(1.14) rotate(-3.2deg);
+        box-shadow: 0 0 62px rgba(0, 245, 155, 0.9), 0 0 96px rgba(255, 59, 92, 0.45);
+      }
+      70% {
+        transform: translate(5px, 2px) scale(1.07) rotate(2.6deg);
+      }
+      100% {
+        transform: translate(0, 0) scale(1) rotate(0deg);
+        box-shadow: 0 0 32px var(--emerald-glow), 0 0 68px rgba(0, 245, 155, 0.18);
+      }
+    }
+
+    /* ==========================================================
+       3. MAIN HOLIDAY.OS HEADER, TICKER & SECTIONS
+       ========================================================== */
+    #main-header {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      background: rgba(6, 8, 7, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 14px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand { font-family: var(--font-display); font-size: 14px; color: var(--ink); white-space: nowrap; }
+    .brand .dot { color: var(--emerald); }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    @media (min-width: 640px) { nav { gap: 18px; font-size: 11px; } }
+    nav a { color: var(--muted); text-decoration: none; transition: color 0.18s ease; }
+    nav a:hover { color: var(--emerald); }
+
+    .snd-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--ink);
+      padding: 6px 12px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .snd-btn:hover { border-color: var(--emerald); color: var(--emerald); }
+
+    .ticker {
+      background: var(--emerald);
+      color: #060807;
+      overflow: hidden;
+      padding: 5px 0;
+      border-top: 1px solid rgba(0, 0, 0, 0.2);
+    }
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      animation: tickerMove 24s linear infinite;
+    }
+    .ticker-track span { margin: 0 22px; }
+    @keyframes tickerMove {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 32px 16px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 48px;
+    }
+
+    .kicker { font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--emerald); margin-bottom: 6px; font-weight: 700; }
+    .kicker.crimson { color: var(--crimson); }
+    .sec-title { margin: 0; font-family: var(--font-display); font-size: clamp(22px, 5vw, 34px); line-height: 1.05; color: var(--ink); text-transform: uppercase; }
+    .sec-sub { margin: 10px 0 18px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 12px 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+    }
+    .btn:hover { border-color: var(--emerald); color: var(--emerald); }
+    .btn:active { transform: scale(0.97); }
+    .btn-emerald { background: var(--emerald); border-color: var(--emerald); color: #060807; font-family: var(--font-display); }
+    .btn-emerald:hover { background: #ffffff; border-color: #ffffff; color: #060807; }
+    .btn-white { background: #f4f7f5; border-color: #f4f7f5; color: #060807; font-family: var(--font-display); }
+    .btn-white:hover { background: var(--emerald); border-color: var(--emerald); color: #060807; }
+    .btn-crimson-pulse {
+      background: var(--crimson);
+      border-color: var(--crimson);
+      color: #ffffff;
+      font-family: var(--font-display);
+      box-shadow: 0 0 24px rgba(255, 59, 92, 0.45);
+      animation: crimsonPulse 1.35s ease-in-out infinite;
+    }
+    .btn-crimson-pulse:hover { background: #ff617b; border-color: #ffffff; color: #ffffff; }
+    @keyframes crimsonPulse {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 18px rgba(255, 59, 92, 0.4); }
+      50% { transform: scale(1.035); box-shadow: 0 0 38px rgba(255, 59, 92, 0.85), 0 0 64px rgba(0, 245, 155, 0.22); }
+    }
+
+    /* Audio Switcher Deck */
+    .viz-box { position: relative; height: 170px; background: var(--bg); border: 1px solid var(--border); margin-bottom: 16px; overflow: hidden; }
+    .viz-label-l, .viz-label-r { position: absolute; top: 10px; font-size: 10px; letter-spacing: 0.18em; z-index: 2; pointer-events: none; }
+    .viz-label-l { left: 12px; color: var(--muted); }
+    .viz-label-r { right: 12px; color: var(--emerald); display: inline-flex; align-items: center; gap: 6px; }
+    #viz-canvas { width: 100%; height: 100%; display: block; }
+
+    .stems-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    @media (min-width: 768px) { .stems-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .stem-btn {
+      text-align: left;
+      padding: 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .stem-btn:active { transform: scale(0.97); }
+    .stem-head { display: flex; justify-content: space-between; align-items: center; font-size: 10px; letter-spacing: 0.18em; color: var(--muted); margin-bottom: 12px; }
+    .stem-dot { width: 9px; height: 9px; border-radius: 50%; background: #4e5954; }
+    .stem-name { font-family: var(--font-display); font-size: 13px; line-height: 1.2; text-transform: uppercase; }
+    .stem-btn.active { background: var(--emerald); border-color: var(--emerald); color: #060807; box-shadow: 0 0 26px var(--emerald-glow); }
+    .stem-btn.active .stem-head { color: rgba(6, 8, 7, 0.72); }
+    .stem-btn.active .stem-dot { background: #060807; }
+
+    /* Capsule Gate */
+    .capsule-frame { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 36px 20px; min-height: 300px; text-align: center; }
+    .holo-capsule {
+      width: min(350px, 100%);
+      padding: 30px 24px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: linear-gradient(135deg, rgba(0, 245, 155, 0.22) 0%, #101513 48%, rgba(255, 59, 92, 0.28) 100%);
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.78), inset 0 0 32px rgba(255, 255, 255, 0.04);
+      user-select: none;
+      cursor: pointer;
+    }
+    .holo-capsule.charging { border-color: var(--emerald); box-shadow: 0 0 36px var(--emerald-glow); animation: capShake 0.08s linear infinite; }
+    @keyframes capShake {
+      0% { transform: translate(0, 0) scale(0.985); }
+      25% { transform: translate(-2px, 1px) scale(0.985); }
+      50% { transform: translate(2px, -1px) scale(0.985); }
+      75% { transform: translate(-1px, -2px) scale(0.985); }
+      100% { transform: translate(1px, 2px) scale(0.985); }
+    }
+    .cap-kicker { font-size: 10px; letter-spacing: 0.26em; color: #c5d1cb; margin-bottom: 12px; }
+    .cap-title { font-family: var(--font-display); font-size: 24px; line-height: 1.08; color: #ffffff; }
+    .cap-track { width: 100%; height: 7px; background: rgba(6, 8, 7, 0.75); border: 1px solid rgba(255, 255, 255, 0.18); margin-top: 22px; overflow: hidden; }
+    .cap-fill { height: 100%; width: 0%; background: var(--emerald); transition: width 0.06s linear; }
+    .cap-meta { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 0.2em; margin-top: 8px; }
+    .cap-hint { margin-top: 20px; font-size: 11px; letter-spacing: 0.22em; color: var(--muted); text-transform: uppercase; }
+
+    .locked-notice { text-align: center; padding: 38px 20px; border: 1px dashed rgba(255, 59, 92, 0.5); background: rgba(255, 59, 92, 0.05); }
+
+    /* Studio */
+    .studio-layout { display: grid; grid-template-columns: 1fr; gap: 20px; }
+    @media (min-width: 1024px) { .studio-layout { grid-template-columns: 7fr 5fr; } }
+    .stage-area { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .stage-canvas-wrap {
+      position: relative;
+      width: 100%;
+      background: radial-gradient(ellipse 60% 42% at 50% 44%, rgba(0, 245, 155, 0.09), transparent 72%), var(--bg);
+      border: 1px solid var(--border);
+      padding: 16px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow: hidden;
+    }
+    #santa-svg { cursor: pointer; width: 100%; max-width: 350px; height: auto; }
+    #santa-svg.swag-bounce { animation: swagBounce 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes swagBounce {
+      0% { transform: scale(1) translateY(0); }
+      20% { transform: scale(1.06) translateY(-10px) rotate(-2deg); }
+      45% { transform: scale(0.98) translateY(2px) rotate(2deg); }
+      70% { transform: scale(1.03) translateY(-4px) rotate(-1deg); }
+      100% { transform: scale(1) translateY(0) rotate(0); }
+    }
+    .ho-burst {
+      position: absolute;
+      top: 16%;
+      left: 50%;
+      transform: translateX(-50%);
+      pointer-events: none;
+      font-family: var(--font-display);
+      font-size: clamp(22px, 5vw, 34px);
+      color: var(--emerald);
+      text-shadow: 0 0 18px var(--emerald-glow), 3px 3px 0 var(--crimson);
+      white-space: nowrap;
+      z-index: 20;
+      animation: hoFloat 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes hoFloat {
+      0% { opacity: 0; transform: translate(-50%, 16px) scale(0.75) rotate(-4deg); }
+      22% { opacity: 1; transform: translate(-50%, -6px) scale(1.08) rotate(2deg); }
+      75% { opacity: 1; transform: translate(-50%, -32px) scale(1) rotate(-1deg); }
+      100% { opacity: 0; transform: translate(-50%, -56px) scale(0.9); }
+    }
+    .action-grid { width: 100%; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+
+    .vibe-panel { width: 100%; display: flex; flex-direction: column; gap: 12px; }
+    .vibe-track { width: 100%; height: 8px; background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
+    .vibe-fill { height: 100%; width: 12%; background: var(--emerald); transition: width 0.25s ease; }
+    .vibe-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+    .build-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+    .build-btn.active { background: #f4f7f5; border-color: #f4f7f5; color: #060807; }
+    .swatch-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 18px; }
+    .swatch-btn { width: 38px; height: 38px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.28); cursor: pointer; transition: transform 0.14s ease, box-shadow 0.18s ease; }
+    .swatch-btn.active { transform: scale(1.1); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4.5px var(--emerald); }
+    .tabs-row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+    .tab-btn { padding: 10px 13px; font-size: 11px; }
+    .tab-btn.active { background: var(--emerald); border-color: var(--emerald); color: #060807; }
+    .items-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; min-height: 220px; }
+    .item-btn { text-align: left; padding: 11px 12px; background: var(--bg); border: 1px solid var(--border); color: var(--ink); font-family: var(--font-mono); font-size: 11px; font-weight: 600; cursor: pointer; }
+    .item-btn.active { border-color: var(--emerald); background: var(--emerald-dim); box-shadow: inset 0 0 0 1px var(--emerald); }
+
+    /* Share Dock */
+    .share-layout { display: grid; grid-template-columns: 1fr; gap: 24px; align-items: center; }
+    @media (min-width: 1024px) { .share-layout { grid-template-columns: 6fr 6fr; } }
+    .spotify-card {
+      max-width: 380px;
+      width: 100%;
+      margin: 0 auto;
+      border-radius: 16px;
+      border: 1px solid rgba(0, 245, 155, 0.45);
+      background: linear-gradient(155deg, rgba(0, 245, 155, 0.16) 0%, #090c0b 52%, rgba(255, 59, 92, 0.2) 100%);
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+    }
+    .card-art { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; justify-content: center; }
+    .share-btns { display: flex; flex-direction: column; gap: 10px; }
+    .share-pair { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+
+    /* Finale Troll Screen & 3D Flippable Appreciation Screen */
+    .finale-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 125;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 56px 18px 36px;
+      overflow-y: auto;
+    }
+    #screen-gift-troll {
+      background:
+        radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.14), transparent 55%),
+        linear-gradient(160deg, #5c0918 0%, var(--crimson) 52%, #1d0409 100%);
+      text-align: center;
+    }
+    .troll-card {
+      position: relative;
+      max-width: 560px;
+      width: 100%;
+      background: rgba(6, 8, 7, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 32px 24px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+    }
+    .troll-card::before, .troll-card::after {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+    }
+    .troll-card::before { top: -1px; left: -1px; border-top: 2px solid var(--emerald); border-left: 2px solid var(--emerald); }
+    .troll-card::after { bottom: -1px; right: -1px; border-bottom: 2px solid var(--emerald); border-right: 2px solid var(--emerald); }
+    .troll-actions {
+      margin-top: 26px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      min-height: 120px;
+    }
+    #btn-show-me, #btn-leave-it {
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: center center;
+    }
+
+    #screen-appreciation {
+      background:
+        radial-gradient(circle at 50% 18%, rgba(255, 59, 92, 0.28), transparent 52%),
+        radial-gradient(circle at 50% 85%, rgba(0, 245, 155, 0.11), transparent 50%),
+        var(--bg);
+    }
+    .appreciation-wrap {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .flip-scene {
+      width: 100%;
+      perspective: 1200px;
+      touch-action: pan-y;
+      cursor: grab;
+      user-select: none;
+    }
+    .flip-scene:active { cursor: grabbing; }
+    .flip-card {
+      position: relative;
+      width: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+    .flip-card.dragging { transition: none; }
+    .flip-face {
+      width: 100%;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .flip-face.back {
+      position: absolute;
+      inset: 0;
+      transform: rotateY(180deg);
+    }
+    .apprec-front-card {
+      border-radius: 16px;
+      border: 1px solid rgba(255, 59, 92, 0.65);
+      background: linear-gradient(160deg, #2a070e 0%, #090c0b 52%, rgba(255, 59, 92, 0.26) 100%);
+      padding: 28px 22px;
+      text-align: center;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
+    }
+    .spin-hint {
+      margin-top: 14px;
+      font-size: 9.5px;
+      letter-spacing: 0.22em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .rating-row {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .star-btn {
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 16px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+    }
+    .star-btn.active {
+      border-color: var(--crimson);
+      background: rgba(255, 59, 92, 0.2);
+      color: #ffffff;
+      transform: scale(1.08);
+    }
+    #apprec-share-dock {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    #apprec-share-dock.revealed {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Receipt Panel */
+    .receipt-grid { display: grid; grid-template-columns: 1fr; gap: 12px; font-size: 12px; color: var(--muted); }
+    @media (min-width: 768px) { .receipt-grid { grid-template-columns: repeat(3, 1fr); } }
+    .receipt-cell { background: var(--bg); border: 1px solid var(--border); padding: 14px; }
+    .receipt-cell strong { display: block; color: var(--emerald); font-size: 10px; letter-spacing: 0.2em; margin-bottom: 6px; text-transform: uppercase; }
+
+    #toast {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translate(-50%, 16px);
+      z-index: 140;
+      background: var(--emerald);
+      color: #060807;
+      padding: 11px 18px;
+      font-family: var(--font-display);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-radius: 8px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    footer {
+      text-align: center;
+      padding: 24px 16px 52px;
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .telemetry-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 9.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .telemetry-pill.ok {
+      border-color: rgba(0, 245, 155, 0.5);
+      color: var(--emerald);
+    }
+  </style>
+</head>
+<body class="intro-locked">
+  <div class="scanlines"></div>
+  <div id="flash-curtain"></div>
+  <canvas id="fx-canvas"></canvas>
+
+  <!-- Hidden audio element for intro ("./audio/pum-pum.mp3") -->
+  <audio id="user-audio" preload="auto" src="./audio/pum-pum.mp3"></audio>
+
+  <!-- AUDIO-SYNCED INTRO OVERLAY -->
+  <div id="intro-overlay">
+    <!-- Clean Standby Launch Card -->
+    <section id="stage-standby" class="stage active">
+      <div class="standby-card">
+        <div style="font-size:10px;letter-spacing:0.24em;color:var(--emerald);margin-bottom:8px;">12.25.26 // INTRO SEQUENCE</div>
+        <h1 class="standby-title">HOLIDAY.OS INTRO</h1>
+        <p class="standby-sub">
+          Tap <strong>PLAY INTRO</strong> to launch the audio-synced red flash, swipe, exploding red gift blast, and bass-synced welcome screen.
+        </p>
+        <button id="btn-standby-play" type="button" class="launch-btn">PLAY INTRO &rarr;</button>
+      </div>
+    </section>
+
+    <!-- Stage 1 (0.0s - 2.35s): Red Christmas Flash -->
+    <section id="stage-red" class="stage">
+      <div class="red-kicker">12.25.26 // INCOMING TRANSMISSION</div>
+      <h2 class="red-headline">
+        <span class="red-word" id="rw-1">ALL</span>
+        <span class="red-word" id="rw-2">I</span>
+        <span class="red-word" id="rw-3">WANT</span><br />
+        <span class="red-word" id="rw-4">FOR</span>
+        <span class="red-word" id="rw-5">CHRISTMAS...</span>
+      </h2>
+    </section>
+
+    <!-- Stage 2 (2.35s - 3.00s): Diagonal Black Swipe -->
+    <div id="stage-swipe"></div>
+
+    <!-- Stage 3 (3.00s - 7.35s): "YOU WANT BLACK..." + Exploding Red Gift -->
+    <section id="stage-gifts" class="stage">
+      <div id="ywb-panel">
+        <div class="ywb-kicker">12.25.26 // DROP SEQUENCE</div>
+        <h2 class="ywb-headline">
+          <span class="ywb-word" id="ywb-1">YOU</span>
+          <span class="ywb-word" id="ywb-2">WANT</span><br />
+          <span class="ywb-word" id="ywb-black">BLACK...</span>
+        </h2>
+      </div>
+
+      <div id="gift-blast-wrap">
+        <svg id="hero-gift" viewBox="0 0 220 200" xmlns="http://www.w3.org/2000/svg" aria-label="Exploding red gift box with neon emerald cross ribbon">
+          <path d="M110 48 C84 12, 42 18, 56 48 C66 64, 96 56, 110 48 Z" fill="none" stroke="#00f59b" stroke-width="11" stroke-linejoin="round" />
+          <path d="M110 48 C136 12, 178 18, 164 48 C154 64, 124 56, 110 48 Z" fill="none" stroke="#00f59b" stroke-width="11" stroke-linejoin="round" />
+          <circle cx="110" cy="48" r="10" fill="#00f59b" stroke="#060807" stroke-width="3" />
+          <rect x="24" y="76" width="172" height="110" rx="8" fill="#ff3b5c" stroke="#060807" stroke-width="5" />
+          <rect x="94" y="76" width="32" height="110" fill="#00f59b" stroke="#060807" stroke-width="4" />
+          <rect x="24" y="118" width="172" height="28" fill="#00f59b" stroke="#060807" stroke-width="4" />
+          <rect x="14" y="48" width="192" height="34" rx="7" fill="#ff5470" stroke="#060807" stroke-width="5" />
+          <rect x="94" y="48" width="32" height="34" fill="#00f59b" stroke="#060807" stroke-width="4" />
+        </svg>
+        <div class="gift-sub-label">[ INCOMING DETONATION ]</div>
+      </div>
+    </section>
+
+    <!-- Stage 4 (7.35s+): Replica HOLIDAY.OS Welcome Screen -->
+    <section id="stage-welcome" class="stage">
+      <div class="welcome-top">
+        <span>SYS // HOLIDAY.OS v2.6</span>
+        <span class="welcome-live"><span class="live-dot"></span> LIVE DROP</span>
+      </div>
+
+      <div class="welcome-center">
+        <div class="welcome-badge">12.25.26 // ACCESS GRANTED</div>
+        <h1 class="welcome-title">HOLIDAY<span class="dot">.</span>OS</h1>
+        <p class="welcome-sub">HEADPHONES RECOMMENDED FOR BEST EXPERIENCE</p>
+        <button id="btn-burti" type="button">[ UNLOCK THE BURTI ] &rarr;</button>
+      </div>
+
+      <div class="welcome-bottom">
+        <span>AUDIO ENGINE: ACTIVE</span>
+        <span>EST. 2026</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- MAIN HOLIDAY.OS EXPERIENCE -->
+  <header id="main-header">
+    <div class="header-inner">
+      <div class="brand">HOLIDAY<span class="dot">.</span>OS</div>
+      <nav>
+        <a href="#synth">SYNTH</a>
+        <a href="#unwrap">CAPSULE</a>
+        <a href="#studio" data-gated="true" class="hidden">WALL</a>
+        <a href="#share" data-gated="true" class="hidden">DOWNLOAD</a>
+      </nav>
+      <button id="btn-mute-nav" type="button" class="snd-btn">SND: ON</button>
+    </div>
+    <div class="ticker">
+      <div class="ticker-track">
+        <span>/// NO L'S IN 2027</span>
+        <span>/// CERTIFIED JOLLOF</span>
+        <span>/// SILENT NIGHT LOUD DRIP</span>
+        <span>/// DROP THE LINK IN THE GC</span>
+        <span>/// NO L'S IN 2027</span>
+        <span>/// CERTIFIED JOLLOF</span>
+        <span>/// SILENT NIGHT LOUD DRIP</span>
+        <span>/// DROP THE LINK IN THE GC</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 01 // AUDIO SWITCHER DECK -->
+    <section id="synth">
+      <div class="kicker">01 // WEB AUDIO DECK</div>
+      <h2 class="sec-title">HOLIDAY AUDIO DECK</h2>
+      <p id="deck-status-sub" class="sec-sub">DEFAULT: AFROBEAT (LOADED) &bull; Switch modes to route your tracks live</p>
+
+      <div class="bracket-panel">
+        <div class="viz-box">
+          <div class="viz-label-l">ANALYSER // FFT-256</div>
+          <div id="deck-mode-badge" class="viz-label-r"><span class="live-dot" style="width:7px;height:7px;"></span> AFROBEAT // LOADED</div>
+          <canvas id="viz-canvas"></canvas>
+        </div>
+
+        <div class="stems-grid">
+          <button type="button" class="stem-btn active" data-deck="afro">
+            <div class="stem-head"><span>DECK 01</span><span class="stem-dot"></span></div>
+            <div class="stem-name">AFROBEAT<br /><span style="font-size:9px;opacity:0.75;">LOADED</span></div>
+          </button>
+          <button type="button" class="stem-btn" data-deck="beats">
+            <div class="stem-head"><span>DECK 02</span><span class="stem-dot"></span></div>
+            <div class="stem-name">BEATS<br /><span style="font-size:9px;opacity:0.75;">GESI-KA-JALI</span></div>
+          </button>
+          <button type="button" class="stem-btn" data-deck="underground">
+            <div class="stem-head"><span>DECK 03</span><span class="stem-dot"></span></div>
+            <div class="stem-name">UNDERGROUND<br /><span style="font-size:9px;opacity:0.75;">STYLE</span></div>
+          </button>
+          <button type="button" class="stem-btn" data-deck="mute">
+            <div class="stem-head"><span>DECK 04</span><span class="stem-dot"></span></div>
+            <div class="stem-name">NO SOUND<br /><span style="font-size:9px;opacity:0.75;">SILENCE</span></div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 // CAPSULE GATE -->
+    <section id="unwrap">
+      <div class="kicker crimson">02 // LIMITED SPEC DROP</div>
+      <h2 class="sec-title">THE UNWRAP</h2>
+      <p class="sec-sub">Press &amp; hold the capsule to overload it to 100%</p>
+
+      <div class="bracket-panel capsule-frame">
+        <div id="capsule-panel" style="width:100%;display:flex;flex-direction:column;align-items:center;">
+          <div id="holo-capsule" class="holo-capsule" role="button" tabindex="0" aria-label="Hold to breach Holiday Capsule">
+            <div class="cap-kicker">LIMITED EDITION // 2026</div>
+            <div class="cap-title">HOLIDAY<br />CAPSULE</div>
+            <div class="cap-track"><div id="cap-fill" class="cap-fill"></div></div>
+            <div class="cap-meta">
+              <span style="color:var(--muted);">OVERLOAD</span>
+              <span id="cap-pct" style="color:var(--emerald);font-weight:700;">0%</span>
+            </div>
+          </div>
+          <div class="cap-hint">[ HOLD TO BREACH CAPSULE ]</div>
+        </div>
+
+        <div id="unlocked-banner" class="hidden" style="width:100%;max-width:680px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--emerald);background:var(--bg);padding:16px;text-align:left;">
+          <div>
+            <div class="font-display" style="font-size:13px;color:var(--emerald);">VAULT BREACHED // 100%</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:3px;">Santa Drip Studio &amp; Fit Card unlocked below.</div>
+          </div>
+          <button id="btn-reseal" type="button" class="btn">RE-SEAL</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOCKED VAULT NOTICE -->
+    <section id="locked-vault" class="locked-notice">
+      <div style="font-size:11px;letter-spacing:0.22em;color:var(--crimson);margin-bottom:6px;">LOCKED // 0–99%</div>
+      <div class="font-display" style="font-size:20px;margin-bottom:8px;">DRIP STUDIO SEALED</div>
+      <p style="margin:0 auto;max-width:480px;font-size:12px;color:var(--muted);line-height:1.6;">
+        Hold the Holiday Capsule above to 100% to unlock Santa, the parametric wardrobe, deep swag HO. HO. HO., and your Fit Card.
+      </p>
+    </section>
+
+    <!-- 03 // PARAMETRIC SANTA DRIP STUDIO (GATED) -->
+    <section id="studio" class="hidden">
+      <div class="kicker">03 // PARAMETRIC WARDROBE</div>
+      <h2 class="sec-title" style="margin-bottom:16px;">SANTA DRIP STUDIO</h2>
+
+      <div class="studio-layout">
+        <div class="stage-area">
+          <div class="bracket-panel" style="width:100%;padding:14px;">
+            <div id="stage-box" class="stage-canvas-wrap">
+              <div style="width:100%;display:flex;justify-content:space-between;font-size:10px;letter-spacing:0.18em;color:var(--muted);margin-bottom:6px;">
+                <span id="build-label">BUILD // AVERAGE</span>
+                <span style="color:var(--emerald);">TAP SANTA = HO. HO. HO.</span>
+              </div>
+
+              <!-- Strict 10-layer parametric SVG Santa -->
+              <svg id="santa-svg" viewBox="0 0 360 490" role="button" tabindex="0" aria-label="Tap Santa for a deep swag Ho Ho Ho" xmlns="http://www.w3.org/2000/svg">
+                <g id="layer-shadow"></g>
+                <g id="layer-legs"></g>
+                <g id="layer-shoes"></g>
+                <g id="layer-torso"></g>
+                <g id="layer-boxers"></g>
+                <g id="layer-bottoms"></g>
+                <g id="layer-tops"></g>
+                <g id="layer-head"></g>
+                <g id="layer-headgear"></g>
+                <g id="layer-accessories"></g>
+              </svg>
+            </div>
+
+            <div class="action-grid" style="margin-top:12px;">
+              <button id="btn-random" type="button" class="btn btn-emerald">RANDOM DRIP</button>
+              <button id="btn-street" type="button" class="btn">STREETWEAR</button>
+              <button id="btn-corp" type="button" class="btn">CORPORATE</button>
+              <button id="btn-reset" type="button" class="btn">RESET BASE</button>
+            </div>
+          </div>
+
+          <div class="bracket-panel vibe-panel">
+            <div style="display:flex;justify-content:space-between;font-size:10px;letter-spacing:0.2em;color:var(--muted);">
+              <span>LIVE VIBE METER</span>
+              <span id="drip-score" style="color:var(--emerald);font-weight:700;">12 / 100</span>
+            </div>
+            <div id="drip-caption" class="font-display" style="font-size:16px;">Base Santa (Boxers Only)</div>
+            <div class="vibe-track"><div id="vibe-fill" class="vibe-fill"></div></div>
+            <div class="vibe-actions">
+              <button id="btn-copy-summary" type="button" class="btn">COPY SUMMARY</button>
+              <button id="btn-save-png-top" type="button" class="btn btn-white">SAVE PNG</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bracket-panel">
+          <div class="kicker" style="margin-bottom:4px;">WARDROBE // SELECT PIECES</div>
+          <h3 class="font-display" style="margin:0 0 14px;font-size:22px;">DRESS SANTA</h3>
+
+          <div style="font-size:10px;letter-spacing:0.2em;color:var(--muted);margin-bottom:8px;">BUILD</div>
+          <div class="build-row" id="build-row">
+            <button type="button" class="btn build-btn" data-build="slim">SLIM</button>
+            <button type="button" class="btn build-btn active" data-build="average">AVG</button>
+            <button type="button" class="btn build-btn" data-build="fat">BIG SANTA</button>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;font-size:10px;letter-spacing:0.2em;color:var(--muted);">
+            <span>COLORWAY</span>
+            <span id="colorway-name" style="color:var(--ink);font-weight:700;">NORTH POLE RED</span>
+          </div>
+          <div class="swatch-row" id="swatch-row"></div>
+
+          <div class="tabs-row" id="tabs-row">
+            <button type="button" class="btn tab-btn active" data-cat="headgear">HEAD</button>
+            <button type="button" class="btn tab-btn" data-cat="tops">TOPS</button>
+            <button type="button" class="btn tab-btn" data-cat="bottoms">BOTTOMS</button>
+            <button type="button" class="btn tab-btn" data-cat="shoes">SHOES</button>
+            <button type="button" class="btn tab-btn" data-cat="accessories">DRIP</button>
+          </div>
+
+          <div class="items-grid" id="items-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 // FIT CARD & DOWNLOAD (GATED) -->
+    <section id="share" class="hidden">
+      <div class="kicker">04 // FIT CARD</div>
+      <h2 class="sec-title" style="margin-bottom:16px;">SAVE YOUR FIT</h2>
+
+      <div class="bracket-panel share-layout" style="margin-bottom:16px;">
+        <div class="spotify-card">
+          <div style="display:flex;justify-content:space-between;font-size:10px;letter-spacing:0.2em;color:var(--emerald);margin-bottom:10px;">
+            <span>HOLIDAY.OS // 12.25.26</span>
+            <span style="color:var(--muted);">FIT CARD</span>
+          </div>
+          <div class="card-art">
+            <svg id="share-card-svg" viewBox="0 0 360 490" style="width:100%;max-width:215px;height:auto;" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+          <div style="margin-top:12px;">
+            <div id="share-card-caption" class="font-display" style="font-size:15px;">Base Santa (Boxers Only)</div>
+            <div id="share-card-meta" style="font-size:11px;color:var(--muted);margin-top:4px;"></div>
+          </div>
+        </div>
+
+        <div class="share-btns">
+          <button id="btn-save-png" type="button" class="btn btn-emerald" style="padding:15px;">SAVE PNG</button>
+          <button id="btn-copy-fit" type="button" class="btn btn-white" style="padding:14px;">COPY FIT TEXT</button>
+          <button id="btn-whats-next" type="button" class="btn btn-crimson-pulse" style="padding:16px;">WHAT'S NEXT &rarr;</button>
+        </div>
+      </div>
+
+      <div class="bracket-panel receipt-grid">
+        <div class="receipt-cell"><strong>DROP ID</strong>12.25.26 // BURTI-OS</div>
+        <div class="receipt-cell"><strong>AUDIO ENGINE</strong>./audio/*.mp3 + 30–130Hz DETECTOR</div>
+        <div class="receipt-cell"><strong>DOWNLOAD</strong>PNG EXPORT // ZERO BLOB URLS</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>HOLIDAY.OS // 12.25.26 &mdash; NO L'S IN 2027</div>
+    <div id="telemetry-pill" class="telemetry-pill">SUPABASE VISITORS // INIT</div>
+  </footer>
+
+  <!-- FINALE SCREEN A: RED GIFT TROLL -->
+  <section id="screen-gift-troll" class="finale-overlay hidden" aria-live="polite">
+    <div class="troll-card">
+      <div class="kicker crimson" style="margin-bottom:10px;">FINAL TRANSMISSION // 12.25.26</div>
+      <h2 class="font-display" style="margin:0 0 12px;font-size:clamp(24px,6vw,38px);line-height:1.05;color:#ffffff;">
+        THE PARTY IS NOT YET OVER
+      </h2>
+      <p style="margin:0;font-size:13px;letter-spacing:0.14em;color:#ffd2da;text-transform:uppercase;">
+        WE HAVE A GIFT FOR YOU
+      </p>
+
+      <div class="troll-actions">
+        <button id="btn-show-me" type="button" class="btn btn-emerald" style="padding:14px 24px;">SHOW ME</button>
+        <button id="btn-leave-it" type="button" class="btn btn-white" style="padding:14px 24px;">LEAVE IT</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- FINALE SCREEN B: BLACK & RED APPRECIATION + 3D FLIPPABLE FIT CARD -->
+  <section id="screen-appreciation" class="finale-overlay hidden" aria-live="polite">
+    <div class="appreciation-wrap">
+      <div id="flip-scene" class="flip-scene" role="region" aria-label="Swipe left or right to spin card">
+        <div id="apprec-flip-card" class="flip-card">
+          <!-- Front Face -->
+          <div class="flip-face front appreci-front-card">
+            <div style="font-size:10px;letter-spacing:0.24em;color:var(--emerald);margin-bottom:10px;">HOLIDAY.OS // 12.25.26</div>
+            <h2 class="font-display" style="margin:0;font-size:clamp(22px,6vw,30px);line-height:1.15;color:#ffffff;">
+              APPRECIATE YOU FOR TAPPING IN &#10024;&#127926;
+            </h2>
+            <p style="margin:12px 0 0;font-size:12px;color:#d6d0d3;line-height:1.6;">
+              Certified December energy. Spin or flip the card to reveal your dressed-up Santa fit.
+            </p>
+
+            <div style="margin-top:20px;padding-top:16px;border-top:1px solid rgba(255,255,255,0.14);">
+              <div style="font-size:10px;letter-spacing:0.22em;color:var(--muted);text-transform:uppercase;">
+                RATE YOUR EXPERIENCE
+              </div>
+              <div id="rating-row" class="rating-row" role="group" aria-label="Rate your experience from 1 to 5">
+                <button type="button" class="star-btn" data-rating="1" aria-label="1 star">&#9733;</button>
+                <button type="button" class="star-btn" data-rating="2" aria-label="2 stars">&#9733;</button>
+                <button type="button" class="star-btn" data-rating="3" aria-label="3 stars">&#9733;</button>
+                <button type="button" class="star-btn" data-rating="4" aria-label="4 stars">&#9733;</button>
+                <button type="button" class="star-btn" data-rating="5" aria-label="5 stars">&#9733;</button>
+              </div>
+              <div id="rating-label" style="margin-top:8px;font-size:10px;letter-spacing:0.18em;color:var(--emerald);">
+                TAP A STAR TO RATE
+              </div>
+            </div>
+
+            <div class="spin-hint">&larr; DRAG / SWIPE LEFT OR RIGHT TO SPIN &rarr;</div>
+          </div>
+
+          <!-- Back Face: Dressed-up Santa Fit Card -->
+          <div class="flip-face back spotify-card" style="max-width:none;margin:0;border-color:rgba(255,59,92,0.75);">
+            <div style="display:flex;justify-content:space-between;font-size:10px;letter-spacing:0.2em;color:var(--emerald);margin-bottom:8px;">
+              <span>SANTA FIT // READY</span>
+              <span id="apprec-rating-badge" style="color:#ff8fa3;">&#9733; UNRATED</span>
+            </div>
+            <div class="card-art">
+              <svg id="apprec-santa-svg" viewBox="0 0 360 490" style="width:100%;max-width:205px;height:auto;" xmlns="http://www.w3.org/2000/svg"></svg>
+            </div>
+            <div style="margin-top:10px;">
+              <div id="apprec-fit-caption" class="font-display" style="font-size:14px;">Base Santa (Boxers Only)</div>
+              <div id="apprec-fit-meta" style="font-size:10px;color:var(--muted);margin-top:3px;"></div>
+            </div>
+            <div class="spin-hint">&larr; DRAG / SWIPE TO SPIN BACK &rarr;</div>
+          </div>
+        </div>
+      </div>
+
+      <button id="btn-flip-card" type="button" class="btn btn-emerald" style="width:100%;padding:13px;">
+        FLIP CARD
+      </button>
+
+      <!-- Share Dock: Hidden on front face, revealed ONLY when flipped to Santa card -->
+      <div id="apprec-share-dock" class="hidden">
+        <div class="share-pair" style="width:100%;">
+          <button id="btn-apprec-whatsapp" type="button" class="btn btn-white">WHATSAPP</button>
+          <button id="btn-apprec-snapchat" type="button" class="btn">SNAPCHAT</button>
+        </div>
+        <button id="btn-apprec-download" type="button" class="btn" style="width:100%;">DOWNLOAD PNG FALLBACK</button>
+        <button id="btn-share-experience" type="button" class="btn btn-crimson-pulse" style="width:100%;">SHARE THE EXPERIENCE</button>
+        <p style="margin:2px 0 0;font-size:11px;color:var(--muted);line-height:1.6;text-align:center;">
+          If the share screen doesn't redirect you, use the downloaded PNG from your gallery.
+        </p>
+      </div>
+
+      <button id="btn-back-to-studio" type="button" class="btn" style="width:100%;">BACK TO STUDIO</button>
+    </div>
+  </section>
+
+  <canvas id="export-canvas" width="720" height="940" class="hidden"></canvas>
+  <div id="toast">READY</div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // ==========================================================
+      // 0. SUPABASE VISITOR TELEMETRY (PUBLISHABLE KEY ONLY)
+      // ==========================================================
+      const SUPABASE_URL = "https://dcflggyfzxbrjarnglsp.supabase.co";
+      const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_2ZAX7badanqpebJ-aWNxzQ_tTIu9qHt";
+      const SHARE_URL = "https://madebyzazaa.github.io/holidayos";
+      const SHARE_MESSAGE = `experience the party at ${SHARE_URL}`;
+      const telemetryPill = document.getElementById("telemetry-pill");
+
+      function setTelemetryStatus(text, ok) {
+        if (!telemetryPill) return;
+        telemetryPill.textContent = text;
+        telemetryPill.classList.toggle("ok", Boolean(ok));
+      }
+
+      const visitorTracker = (() => {
+        const startedAt = performance.now();
+        let sessionToken = null;
+        let stoppedAtSeconds = null;
+        let latestRating = null;
+        let hasShared = false;
+
+        const headers = {
+          "Content-Type": "application/json",
+          "apikey": SUPABASE_PUBLISHABLE_KEY
+        };
+
+        async function init() {
+          try {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/start_visitor_session`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({})
+            });
+
+            if (res.status === 404) {
+              // Fallback if start_visitor_session RPC is not deployed on the project
+              const fallbackRes = await fetch(`${SUPABASE_URL}/rest/v1/visitors?select=session_token`, {
+                method: "POST",
+                headers: {
+                  ...headers,
+                  "Prefer": "return=representation"
+                },
+                body: JSON.stringify({})
+              });
+              if (!fallbackRes.ok) {
+                console.warn("[visitorTracker] fallback init failed:", fallbackRes.status, await fallbackRes.text());
+                setTelemetryStatus(`SUPABASE VISITORS // HTTP ${fallbackRes.status}`, false);
+                return;
+              }
+              const rows = await fallbackRes.json();
+              sessionToken = rows && rows[0] ? rows[0].session_token : null;
+              setTelemetryStatus(sessionToken ? "SUPABASE VISITORS // TRACKING" : "SUPABASE VISITORS // NO TOKEN", Boolean(sessionToken));
+              return;
+            }
+
+            if (!res.ok) {
+              console.warn("[visitorTracker] init failed:", res.status, await res.text());
+              setTelemetryStatus(`SUPABASE VISITORS // HTTP ${res.status}`, false);
+              return;
+            }
+
+            const token = await res.json();
+            sessionToken = typeof token === "string" ? token : (token && token.session_token ? token.session_token : null);
+            setTelemetryStatus(sessionToken ? "SUPABASE VISITORS // TRACKING" : "SUPABASE VISITORS // NO TOKEN", Boolean(sessionToken));
+          } catch (err) {
+            console.warn("[visitorTracker] init error:", err);
+            setTelemetryStatus("SUPABASE VISITORS // OFFLINE", false);
+          }
+        }
+
+        async function syncCompletion() {
+          if (!sessionToken || stoppedAtSeconds === null) return;
+          try {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/log_visitor_completion`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                p_session_token: sessionToken,
+                p_time_spent_seconds: stoppedAtSeconds,
+                p_ratings: latestRating
+              })
+            });
+            if (!res.ok) {
+              console.warn("[visitorTracker] completion failed:", res.status, await res.text());
+              return;
+            }
+            setTelemetryStatus(
+              `SUPABASE VISITORS // ${stoppedAtSeconds}s • ★${latestRating ?? "-"} • ${hasShared ? "SHARED" : "UNSHARED"}`,
+              true
+            );
+          } catch (err) {
+            console.warn("[visitorTracker] completion error:", err);
+          }
+        }
+
+        async function onReachAppreciationCard() {
+          if (stoppedAtSeconds === null) {
+            stoppedAtSeconds = Math.max(0, Math.round((performance.now() - startedAt) / 1000));
+          }
+          await syncCompletion();
+        }
+
+        async function setRating(rating) {
+          latestRating = Number(rating);
+          if (stoppedAtSeconds === null) {
+            stoppedAtSeconds = Math.max(0, Math.round((performance.now() - startedAt) / 1000));
+          }
+          await syncCompletion();
+        }
+
+        async function markShared() {
+          hasShared = true;
+          if (!sessionToken) return;
+          try {
+            const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/mark_visitor_shared`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ p_session_token: sessionToken })
+            });
+            if (!res.ok) {
+              console.warn("[visitorTracker] share failed:", res.status, await res.text());
+              return;
+            }
+            setTelemetryStatus(`SUPABASE VISITORS // ${stoppedAtSeconds ?? 0}s • ★${latestRating ?? "-"} • SHARED`, true);
+          } catch (err) {
+            console.warn("[visitorTracker] share error:", err);
+          }
+        }
+
+        return { init, onReachAppreciationCard, setRating, markShared };
+      })();
+
+      const toastEl = document.getElementById("toast");
+      let toastTimer = null;
+      function showToast(msg) {
+        if (!toastEl) return;
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+      }
+
+      function copyText(text, msg) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          showToast(msg || "COPIED");
+        } catch (_e) {
+          showToast("COPY UNAVAILABLE");
+        }
+      }
+
+      // ==========================================================
+      // 1. AUDIO BANK & WEB AUDIO DECK (./audio/*.mp3)
+      // ==========================================================
+      let audioCtx = null;
+      let analyser = null;
+      let masterGain = null;
+      let muted = false;
+      let fallbackTimer = null;
+      let fallbackStep = 0;
+
+      const audioEl = document.getElementById("user-audio");
+      const deckAudioEl = new Audio();
+      deckAudioEl.preload = "auto";
+      deckAudioEl.loop = true;
+
+      let introMediaSource = null;
+      let deckMediaSource = null;
+      let audioAlertShown = false;
+
+      function warnAudioFailure(trackName) {
+        if (audioAlertShown) return;
+        audioAlertShown = true;
+        try {
+          window.alert(
+            `AUDIO WARNING: "${trackName}" could not be loaded or played from ./audio/. You may not get the full intended experience — try reloading the page.`
+          );
+        } catch (_e) {}
+      }
+
+      const tracks = {
+        intro: { name: "pum-pum.mp3", url: "./audio/pum-pum.mp3" },
+        afro: { name: "Loaded.mp3", url: "./audio/Loaded.mp3" },
+        underground: { name: "Style.mp3", url: "./audio/Style.mp3" },
+        beats: { name: "Gesi-ka-jali.mp3", url: "./audio/Gesi-ka-jali.mp3" }
+      };
+
+      let activeDeck = "afro";
+      let deckActive = false;
+      let activeIntroSource = "none";
+
+      if (audioEl) {
+        audioEl.addEventListener("error", () => warnAudioFailure(tracks.intro.name));
+      }
+      deckAudioEl.addEventListener("error", () => {
+        const tr = tracks[activeDeck];
+        warnAudioFailure(tr ? tr.name : activeDeck);
+      });
+
+      function syncMuteLabel() {
+        const navBtn = document.getElementById("btn-mute-nav");
+        if (navBtn) navBtn.textContent = muted ? "SND: OFF" : "SND: ON";
+      }
+
+      function initAudio() {
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          if (!audioCtx) {
+            audioCtx = new AC();
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = muted ? 0 : 0.8;
+            analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 512;
+            masterGain.connect(analyser);
+            analyser.connect(audioCtx.destination);
+          }
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          if (!introMediaSource && audioEl) {
+            try {
+              introMediaSource = audioCtx.createMediaElementSource(audioEl);
+              introMediaSource.connect(masterGain);
+            } catch (_e) {}
+          }
+          if (!deckMediaSource && deckAudioEl) {
+            try {
+              deckMediaSource = audioCtx.createMediaElementSource(deckAudioEl);
+              deckMediaSource.connect(masterGain);
+            } catch (_e) {}
+          }
+        } catch (_e) {}
+      }
+
+      function playTone(type, f0, f1, dur, vol) {
+        if (!audioCtx || muted) return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(f0, now);
+          if (f1) osc.frequency.exponentialRampToValueAtTime(f1, now + dur * 0.75);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain);
+          gain.connect(masterGain);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        } catch (_e) {}
+      }
+
+      function playDeepHoHoHo() {
+        if (!audioCtx || muted) return;
+        try {
+          [0, 0.34, 0.68].forEach((offset, i) => {
+            const t = audioCtx.currentTime + offset;
+            const sub = audioCtx.createOscillator();
+            const subG = audioCtx.createGain();
+            sub.type = "sine";
+            sub.frequency.setValueAtTime(106 - i * 8, t);
+            sub.frequency.exponentialRampToValueAtTime(34, t + 0.28);
+            subG.gain.setValueAtTime(0.45, t);
+            subG.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+            sub.connect(subG);
+            subG.connect(masterGain);
+            sub.start(t);
+            sub.stop(t + 0.32);
+
+            const v = audioCtx.createOscillator();
+            const flt = audioCtx.createBiquadFilter();
+            const vG = audioCtx.createGain();
+            v.type = "sawtooth";
+            v.frequency.setValueAtTime(114 - i * 8, t);
+            v.frequency.exponentialRampToValueAtTime(72 - i * 4, t + 0.26);
+            flt.type = "bandpass";
+            flt.frequency.value = 460;
+            flt.Q.value = 3.2;
+            vG.gain.setValueAtTime(0.001, t);
+            vG.gain.linearRampToValueAtTime(0.28, t + 0.05);
+            vG.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+            v.connect(flt);
+            flt.connect(vG);
+            vG.connect(masterGain);
+            v.start(t);
+            v.stop(t + 0.3);
+          });
+        } catch (_e) {}
+      }
+
+      function triggerSwagHo() {
+        initAudio();
+        const svg = document.getElementById("santa-svg");
+        if (svg) {
+          svg.classList.remove("swag-bounce");
+          void svg.offsetWidth;
+          svg.classList.add("swag-bounce");
+        }
+        const stageBox = document.getElementById("stage-box");
+        if (stageBox) {
+          const el = document.createElement("div");
+          el.className = "ho-burst";
+          el.textContent = "HO. HO. HO.";
+          stageBox.appendChild(el);
+          setTimeout(() => el.remove(), 1200);
+        }
+        if (muted) return;
+        playDeepHoHoHo();
+        try {
+          if ("speechSynthesis" in window && window.SpeechSynthesisUtterance) {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance("Ho. Ho. Ho.");
+            u.pitch = 0.25;
+            u.rate = 0.65;
+            u.volume = 1;
+            const voices = window.speechSynthesis.getVoices() || [];
+            const deep = voices.find((v) => /male|david|daniel|alex|fred|baritone/i.test(v.name));
+            if (deep) u.voice = deep;
+            window.speechSynthesis.speak(u);
+          }
+        } catch (_e) {}
+      }
+
+      function stopFallbackLoop() {
+        if (fallbackTimer) {
+          clearInterval(fallbackTimer);
+          fallbackTimer = null;
+        }
+      }
+
+      function startFallbackDeckLoop(mode) {
+        stopFallbackLoop();
+        if (mode === "mute") return;
+        initAudio();
+        fallbackStep = 0;
+        const intervalMs = mode === "beats" ? (60 / 128 / 2) * 1000 : (60 / 116 / 2) * 1000;
+        fallbackTimer = setInterval(() => {
+          const s = fallbackStep % 8;
+          if (mode === "afro") {
+            if (s % 2 === 0) playTone("sine", 125, 42, 0.2, 0.36);
+            if (s === 0 || s === 3 || s === 6) playTone("triangle", 392, 0, 0.14, 0.11);
+          } else if (mode === "beats") {
+            if (s % 2 === 0) playTone("sine", 150, 36, 0.22, 0.46);
+            if (s === 2 || s === 6) playTone("square", 220, 110, 0.08, 0.08);
+          } else if (mode === "underground") {
+            if (s % 4 === 0) playTone("sawtooth", 65.41, 49, 0.34, 0.14);
+            if (s === 2) playTone("triangle", 130.81, 0, 0.18, 0.08);
+          }
+          fallbackStep++;
+        }, intervalMs);
+      }
+
+      function updateDeckBadge() {
+        const badge = document.getElementById("deck-mode-badge");
+        const sub = document.getElementById("deck-status-sub");
+        const labels = {
+          afro: ["AFROBEAT // LOADED", "Playing ./audio/Loaded.mp3 (default)"],
+          beats: ["BEATS // GESI-KA-JALI", "Playing ./audio/Gesi-ka-jali.mp3"],
+          underground: ["UNDERGROUND // STYLE", "Playing ./audio/Style.mp3"],
+          mute: ["NO SOUND // SILENCED", "Deck audio stopped. Select Afrobeat, Beats, or Underground to resume."]
+        };
+        const [tag, desc] = labels[activeDeck] || labels.afro;
+        if (badge) {
+          badge.innerHTML = `<span class="live-dot" style="width:7px;height:7px;background:${activeDeck === "mute" ? "var(--crimson)" : "var(--emerald)"};"></span> ${tag}`;
+        }
+        if (sub) sub.textContent = desc;
+      }
+
+      function setDeckMode(mode, shouldPlay) {
+        activeDeck = mode;
+        document.querySelectorAll(".stem-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.getAttribute("data-deck") === mode);
+        });
+        updateDeckBadge();
+
+        if (mode === "mute") {
+          deckActive = false;
+          stopFallbackLoop();
+          try { deckAudioEl.pause(); deckAudioEl.currentTime = 0; } catch (_e) {}
+          return;
+        }
+
+        const tr = tracks[mode];
+        deckActive = Boolean(shouldPlay || deckActive);
+        if (!deckActive) return;
+
+        initAudio();
+        if (tr && tr.url) {
+          stopFallbackLoop();
+          try {
+            deckAudioEl.pause();
+            deckAudioEl.src = tr.url;
+            deckAudioEl.currentTime = 0;
+            deckAudioEl.play().catch(() => {
+              warnAudioFailure(tr.name);
+              startFallbackDeckLoop(mode);
+            });
+          } catch (_e) {
+            warnAudioFailure(tr.name);
+            startFallbackDeckLoop(mode);
+          }
+        } else {
+          startFallbackDeckLoop(mode);
+        }
+      }
+
+      function toggleMute() {
+        muted = !muted;
+        if (audioEl) audioEl.muted = muted;
+        if (deckAudioEl) deckAudioEl.muted = muted;
+        if (masterGain && audioCtx) {
+          try { masterGain.gain.setTargetAtTime(muted ? 0 : 0.8, audioCtx.currentTime, 0.03); } catch (_e) {}
+        }
+        syncMuteLabel();
+      }
+      document.getElementById("btn-mute-nav").addEventListener("click", toggleMute);
+
+      document.querySelectorAll(".stem-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mode = btn.getAttribute("data-deck");
+          setDeckMode(mode, true);
+          if (mode !== "mute") playTone("square", 740, 0, 0.05, 0.06);
+        });
+      });
+
+      // FFT-256 Visualizer
+      const vizCanvas = document.getElementById("viz-canvas");
+      const vizCtx = vizCanvas.getContext("2d");
+      function drawViz() {
+        try {
+          const rect = vizCanvas.getBoundingClientRect();
+          const w = Math.max(1, Math.floor(rect.width));
+          const h = Math.max(1, Math.floor(rect.height));
+          if (vizCanvas.width !== w || vizCanvas.height !== h) {
+            vizCanvas.width = w;
+            vizCanvas.height = h;
+          }
+          vizCtx.clearRect(0, 0, w, h);
+          const bars = 46;
+          const gap = 3;
+          const bw = (w - gap * (bars - 1)) / bars;
+
+          const audioPlaying = (!audioEl.paused) || (deckActive && activeDeck !== "mute" && (!deckAudioEl.paused || Boolean(fallbackTimer)));
+          if (analyser && !muted && audioPlaying) {
+            const bins = new Uint8Array(analyser.frequencyBinCount);
+            analyser.getByteFrequencyData(bins);
+            for (let i = 0; i < bars; i++) {
+              const v = (bins[Math.min(bins.length - 1, i * 2)] || 0) / 255;
+              const bh = Math.max(4, v * (h - 34));
+              vizCtx.fillStyle = i % 9 === 0 ? "#ff3b5c" : "#00f59b";
+              vizCtx.fillRect(i * (bw + gap), h - bh, bw, bh);
+            }
+          } else {
+            const t = performance.now() * 0.002;
+            for (let i = 0; i < bars; i++) {
+              const amp = deckActive && activeDeck !== "mute" && !muted ? 0.16 + 0.14 * Math.sin(t * 2.2 + i * 0.35) : 0.04;
+              const bh = Math.max(4, amp * (h - 34));
+              vizCtx.fillStyle = i % 9 === 0 ? "rgba(255,59,92,0.45)" : "rgba(0,245,155,0.35)";
+              vizCtx.fillRect(i * (bw + gap), h - bh, bw, bh);
+            }
+          }
+        } catch (_e) {}
+        requestAnimationFrame(drawViz);
+      }
+      requestAnimationFrame(drawViz);
+
+      // ==========================================================
+      // 2. FULL-SCREEN CONFETTI CANVAS FX
+      // ==========================================================
+      const fxCanvas = document.getElementById("fx-canvas");
+      const fxCtx = fxCanvas.getContext("2d");
+      let particles = [];
+
+      function burstConfetti(x, y, count, spread) {
+        const colors = ["#00f59b", "#ff3b5c", "#f5f5f7", "#ffe600", "#00c77c"];
+        const total = count || 48;
+        const mult = spread || 1;
+        for (let i = 0; i < total; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = (Math.random() * 14 + 4) * mult;
+          particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 4.2 * mult,
+            w: Math.random() * 14 + 6,
+            h: Math.random() * 8 + 4,
+            color: colors[i % colors.length],
+            alpha: 1,
+            gravity: 0.24 + Math.random() * 0.14
+          });
+        }
+      }
+
+      function renderFx() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        if (fxCanvas.width !== w || fxCanvas.height !== h) {
+          fxCanvas.width = w;
+          fxCanvas.height = h;
+        }
+        fxCtx.clearRect(0, 0, w, h);
+        particles = particles.filter((p) => p.alpha > 0.02);
+        for (const p of particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += p.gravity;
+          p.vx *= 0.99;
+          p.alpha -= p.gravity > 0.28 ? 0.011 : 0.015;
+          fxCtx.globalAlpha = Math.max(0, p.alpha);
+          fxCtx.fillStyle = p.color;
+          fxCtx.fillRect(p.x, p.y, p.w, p.h);
+        }
+        fxCtx.globalAlpha = 1;
+        requestAnimationFrame(renderFx);
+      }
+      requestAnimationFrame(renderFx);
+
+      // ==========================================================
+      // 3. DOUBLE-SHAKE TRANSIENT BEAT DETECTOR (30–130 Hz)
+      // ==========================================================
+      const btnBurti = document.getElementById("btn-burti");
+      const stageWelcome = document.getElementById("stage-welcome");
+      const introOverlay = document.getElementById("intro-overlay");
+      const flashCurtain = document.getElementById("flash-curtain");
+
+      const bassHistory = [];
+      const HISTORY_LEN = 22;
+      const MIN_BASS_FLOOR = 0.24;
+      const SPIKE_RATIO = 1.32;
+      const DOUBLE_BEAT_COOLDOWN_MS = 480;
+      const SECOND_SHAKE_DELAY_MS = 155;
+
+      let lastTransientTime = 0;
+      let secondShakeTimer = null;
+
+      function fireSinglePunch() {
+        if (!stageWelcome.classList.contains("active")) return;
+        btnBurti.classList.remove("beat-punch");
+        void btnBurti.offsetWidth;
+        btnBurti.classList.add("beat-punch");
+      }
+
+      function triggerBurtiDoubleShake() {
+        fireSinglePunch();
+        clearTimeout(secondShakeTimer);
+        secondShakeTimer = setTimeout(fireSinglePunch, SECOND_SHAKE_DELAY_MS);
+      }
+
+      function checkBassTransient() {
+        if (!analyser || !audioCtx || audioEl.paused) return;
+        const now = performance.now();
+        const binCount = analyser.frequencyBinCount;
+        const data = new Uint8Array(binCount);
+        analyser.getByteFrequencyData(data);
+
+        const nyquist = audioCtx.sampleRate / 2;
+        const hzPerBin = nyquist / binCount;
+        const startBin = Math.max(1, Math.floor(30 / hzPerBin));
+        const endBin = Math.min(binCount - 1, Math.ceil(130 / hzPerBin));
+
+        let sum = 0;
+        let count = 0;
+        for (let i = startBin; i <= endBin; i++) {
+          sum += data[i] / 255;
+          count++;
+        }
+        const currentEnergy = count > 0 ? sum / count : 0;
+
+        let avgEnergy = 0;
+        if (bassHistory.length > 0) {
+          for (let i = 0; i < bassHistory.length; i++) avgEnergy += bassHistory[i];
+          avgEnergy /= bassHistory.length;
+        }
+
+        if (
+          bassHistory.length >= 6 &&
+          currentEnergy > MIN_BASS_FLOOR &&
+          currentEnergy > avgEnergy * SPIKE_RATIO &&
+          now - lastTransientTime >= DOUBLE_BEAT_COOLDOWN_MS
+        ) {
+          lastTransientTime = now;
+          triggerBurtiDoubleShake();
+        }
+
+        bassHistory.push(currentEnergy);
+        if (bassHistory.length > HISTORY_LEN) bassHistory.shift();
+      }
+
+      // ==========================================================
+      // 4. AUDIO-SYNCED INTRO TIMELINE
+      // ==========================================================
+      const stageStandby = document.getElementById("stage-standby");
+      const stageRed = document.getElementById("stage-red");
+      const stageSwipe = document.getElementById("stage-swipe");
+      const stageGifts = document.getElementById("stage-gifts");
+      const ywbPanel = document.getElementById("ywb-panel");
+      const giftBlastWrap = document.getElementById("gift-blast-wrap");
+      const heroGift = document.getElementById("hero-gift");
+
+      const redWords = [
+        { el: document.getElementById("rw-1"), at: 0.08 },
+        { el: document.getElementById("rw-2"), at: 0.30 },
+        { el: document.getElementById("rw-3"), at: 0.55 },
+        { el: document.getElementById("rw-4"), at: 0.90 },
+        { el: document.getElementById("rw-5"), at: 1.25 }
+      ];
+      const ywbWords = [
+        { el: document.getElementById("ywb-1"), at: 3.02 },
+        { el: document.getElementById("ywb-2"), at: 3.28 },
+        { el: document.getElementById("ywb-black"), at: 3.58 }
+      ];
+
+      let demoTimer = null;
+      let demoStep = 0;
+      function stopDemoBeat() {
+        if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
+      }
+      function startDemoBeat() {
+        stopDemoBeat();
+        initAudio();
+        const notes = [523.25, 0, 659.25, 0, 783.99, 0, 659.25, 0];
+        demoStep = 0;
+        demoTimer = setInterval(() => {
+          const s = demoStep % 8;
+          if (s % 4 === 0) {
+            playTone("sine", 140, 38, 0.18, 0.42);
+            if (activeIntroSource !== "file") triggerBurtiDoubleShake();
+          }
+          if (notes[s]) playTone("triangle", notes[s], 0, 0.18, 0.08);
+          demoStep++;
+        }, (60 / 116 / 2) * 1000);
+      }
+
+      let running = false;
+      let startPerf = 0;
+      let rafId = null;
+      let giftExploded = false;
+      let lastFlashBeat = -1;
+
+      function resetIntro() {
+        running = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        stopDemoBeat();
+        clearTimeout(secondShakeTimer);
+        activeIntroSource = "none";
+        try { audioEl.pause(); audioEl.currentTime = 0; audioEl.volume = 1; } catch (_e) {}
+
+        introOverlay.classList.remove("dismissed");
+        document.body.classList.add("intro-locked");
+
+        stageStandby.classList.add("active");
+        stageRed.classList.remove("active", "beat-flash");
+        stageSwipe.classList.remove("swiping", "cleared");
+        stageGifts.classList.remove("active");
+        stageWelcome.classList.remove("active");
+        flashCurtain.classList.remove("bang");
+        btnBurti.classList.remove("beat-punch");
+
+        redWords.forEach((w) => w.el.classList.remove("show"));
+        ywbPanel.classList.remove("hide");
+        ywbWords.forEach((w) => w.el.classList.remove("show"));
+        giftBlastWrap.classList.remove("show");
+        heroGift.classList.remove("shake-1", "shake-2", "shake-3");
+
+        giftExploded = false;
+        bassHistory.length = 0;
+        lastTransientTime = 0;
+        lastFlashBeat = -1;
+      }
+
+      function startIntro() {
+        resetIntro();
+        try { deckAudioEl.pause(); } catch (_e) {}
+        stopFallbackLoop();
+        initAudio();
+        running = true;
+        startPerf = performance.now();
+        stageStandby.classList.remove("active");
+
+        if (tracks.intro.url) {
+          audioEl.src = tracks.intro.url;
+          audioEl.currentTime = 0;
+          activeIntroSource = "file";
+          audioEl.play().catch(() => {
+            warnAudioFailure(tracks.intro.name);
+            activeIntroSource = "fallback";
+            startDemoBeat();
+          });
+        } else {
+          activeIntroSource = "fallback";
+          startDemoBeat();
+        }
+        rafId = requestAnimationFrame(tickIntro);
+      }
+
+      function tickIntro() {
+        if (!running) return;
+        const usingRealAudio = activeIntroSource === "file" && !audioEl.paused;
+        const t = Math.max(0, usingRealAudio ? audioEl.currentTime : (performance.now() - startPerf) / 1000);
+
+        if (usingRealAudio) checkBassTransient();
+
+        if (t < 2.35) {
+          stageRed.classList.add("active");
+          stageGifts.classList.remove("active");
+          stageWelcome.classList.remove("active");
+          redWords.forEach((w) => { if (t >= w.at) w.el.classList.add("show"); });
+          const beatIdx = Math.floor(t * (116 / 60));
+          if (beatIdx !== lastFlashBeat) {
+            lastFlashBeat = beatIdx;
+            stageRed.classList.remove("beat-flash");
+            void stageRed.offsetWidth;
+            stageRed.classList.add("beat-flash");
+          }
+        } else if (t < 3.00) {
+          stageSwipe.classList.add("swiping");
+          if (t >= 2.66) {
+            stageRed.classList.remove("active");
+            stageGifts.classList.add("active");
+            stageSwipe.classList.add("cleared");
+          }
+        } else if (t < 5.15) {
+          stageSwipe.classList.remove("swiping", "cleared");
+          stageGifts.classList.add("active");
+          stageWelcome.classList.remove("active");
+          ywbPanel.classList.remove("hide");
+          giftBlastWrap.classList.remove("show");
+          ywbWords.forEach((w) => { if (t >= w.at) w.el.classList.add("show"); });
+        } else if (t < 7.35) {
+          stageGifts.classList.add("active");
+          ywbPanel.classList.add("hide");
+          giftBlastWrap.classList.add("show");
+
+          heroGift.classList.remove("shake-1", "shake-2", "shake-3");
+          if (t < 5.85) heroGift.classList.add("shake-1");
+          else if (t < 6.45) heroGift.classList.add("shake-2");
+          else heroGift.classList.add("shake-3");
+
+          if (!giftExploded && t >= 6.95) {
+            giftExploded = true;
+            burstConfetti(window.innerWidth / 2, window.innerHeight / 2, 460, 1.95);
+            flashCurtain.classList.add("bang");
+            playTone("sine", 140, 38, 0.3, 0.45);
+            playTone("triangle", 987.77, 0, 0.25, 0.14);
+
+            setTimeout(() => {
+              stageGifts.classList.remove("active");
+              stageWelcome.classList.add("active");
+              flashCurtain.classList.remove("bang");
+            }, 130);
+          }
+        } else {
+          stageGifts.classList.remove("active");
+          stageWelcome.classList.add("active");
+        }
+
+        rafId = requestAnimationFrame(tickIntro);
+      }
+
+      document.getElementById("btn-standby-play").addEventListener("click", startIntro);
+
+      function fadeOutIntroAudio() {
+        try {
+          if (audioEl.paused) return;
+          const startVol = audioEl.volume;
+          const steps = 6;
+          let cur = 0;
+          const fadeTimer = setInterval(() => {
+            cur++;
+            audioEl.volume = Math.max(0, startVol * (1 - cur / steps));
+            if (cur >= steps) {
+              clearInterval(fadeTimer);
+              audioEl.pause();
+              audioEl.currentTime = 0;
+              audioEl.volume = 1;
+            }
+          }, 45);
+        } catch (_e) {
+          try { audioEl.pause(); audioEl.currentTime = 0; } catch (_e2) {}
+        }
+      }
+
+      btnBurti.addEventListener("click", () => {
+        running = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        stopDemoBeat();
+        fadeOutIntroAudio();
+
+        initAudio();
+        const rect = btnBurti.getBoundingClientRect();
+        burstConfetti(rect.left + rect.width / 2, rect.top + rect.height / 2, 160, 1.5);
+        playTone("triangle", 1046.5, 0, 0.25, 0.16);
+
+        introOverlay.classList.add("dismissed");
+        document.body.classList.remove("intro-locked");
+
+        setDeckMode("afro", true);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        showToast("BURTI UNLOCKED // PLAYING LOADED.MP3");
+      });
+
+      // ==========================================================
+      // 5. CAPSULE GATE (STRICT LOCK UNTIL 100%)
+      // ==========================================================
+      const capsuleEl = document.getElementById("holo-capsule");
+      const capsulePanel = document.getElementById("capsule-panel");
+      const unlockedBanner = document.getElementById("unlocked-banner");
+      const lockedVault = document.getElementById("locked-vault");
+      const studioEl = document.getElementById("studio");
+      const shareEl = document.getElementById("share");
+      const gatedNavs = document.querySelectorAll('[data-gated="true"]');
+      const capFill = document.getElementById("cap-fill");
+      const capPct = document.getElementById("cap-pct");
+
+      let unlocked = false;
+      let charge = 0;
+      let holding = false;
+      let chargeTimer = null;
+
+      function syncGate() {
+        lockedVault.classList.toggle("hidden", unlocked);
+        studioEl.classList.toggle("hidden", !unlocked);
+        shareEl.classList.toggle("hidden", !unlocked);
+        gatedNavs.forEach((el) => el.classList.toggle("hidden", !unlocked));
+      }
+      syncGate();
+
+      function breachCapsule() {
+        if (unlocked) return;
+        unlocked = true;
+        const r = capsuleEl.getBoundingClientRect();
+        burstConfetti(r.left + r.width / 2, r.top + r.height / 2, 120, 1.4);
+        initAudio();
+        playTone("sine", 140, 38, 0.35, 0.5);
+        charge = 100;
+        capFill.style.width = "100%";
+        capPct.textContent = "100%";
+        capsulePanel.classList.add("hidden");
+        unlockedBanner.classList.remove("hidden");
+        syncGate();
+        renderSanta();
+        studioEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        showToast("VAULT BREACHED // SANTA LIVE");
+      }
+
+      function startCharge(e) {
+        if (unlocked) return;
+        if (e.type === "mousedown" && e.button !== 0) return;
+        e.preventDefault();
+        holding = true;
+        capsuleEl.classList.add("charging");
+        clearInterval(chargeTimer);
+        chargeTimer = setInterval(() => {
+          if (!holding || unlocked) return;
+          charge = Math.min(100, charge + 3.8);
+          capFill.style.width = charge + "%";
+          capPct.textContent = Math.floor(charge) + "%";
+          if (charge >= 100) {
+            holding = false;
+            capsuleEl.classList.remove("charging");
+            clearInterval(chargeTimer);
+            breachCapsule();
+          }
+        }, 26);
+      }
+
+      function stopCharge() {
+        holding = false;
+        capsuleEl.classList.remove("charging");
+        clearInterval(chargeTimer);
+        if (!unlocked && charge > 0) {
+          chargeTimer = setInterval(() => {
+            charge = Math.max(0, charge - 6);
+            capFill.style.width = charge + "%";
+            capPct.textContent = Math.floor(charge) + "%";
+            if (charge <= 0) clearInterval(chargeTimer);
+          }, 24);
+        }
+      }
+
+      capsuleEl.addEventListener("mousedown", startCharge);
+      capsuleEl.addEventListener("touchstart", startCharge, { passive: false });
+      window.addEventListener("mouseup", stopCharge);
+      window.addEventListener("touchend", stopCharge);
+      capsuleEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); breachCapsule(); }
+      });
+
+      document.getElementById("btn-reseal").addEventListener("click", () => {
+        unlocked = false;
+        charge = 0;
+        capFill.style.width = "0%";
+        capPct.textContent = "0%";
+        unlockedBanner.classList.add("hidden");
+        capsulePanel.classList.remove("hidden");
+        syncGate();
+        showToast("VAULT RE-SEALED");
+      });
+
+      // ==========================================================
+      // 6. ZERO-CLIPPING PARAMETRIC SANTA DRIP STUDIO
+      // ==========================================================
+      const CX = 180;
+      const builds = {
+        slim:    { label: "BUILD // SLIM", shadowRx: 74, headRx: 40, headRy: 44, headCy: 110, neckHalfW: 14, shoulderY: 170, shoulderHalfW: 48, bellyBow: 44, waistY: 296, waistHalfW: 42, hipHalfW: 46, pelvisBottomY: 336, armStartX: 52, armEndX: 74, armEndY: 290, armStroke: 22, legSpread: 22, thighWidth: 28, ankleX: 22, ankleY: 426, footRx: 19 },
+        average: { label: "BUILD // AVERAGE", shadowRx: 96, headRx: 43, headRy: 46, headCy: 110, neckHalfW: 16, shoulderY: 170, shoulderHalfW: 60, bellyBow: 64, waistY: 296, waistHalfW: 56, hipHalfW: 60, pelvisBottomY: 340, armStartX: 64, armEndX: 90, armEndY: 292, armStroke: 26, legSpread: 28, thighWidth: 34, ankleX: 28, ankleY: 428, footRx: 21 },
+        fat:     { label: "BUILD // BIG SANTA", shadowRx: 128, headRx: 46, headRy: 47, headCy: 110, neckHalfW: 20, shoulderY: 170, shoulderHalfW: 76, bellyBow: 104, waistY: 302, waistHalfW: 86, hipHalfW: 84, pelvisBottomY: 346, armStartX: 80, armEndX: 118, armEndY: 296, armStroke: 32, legSpread: 38, thighWidth: 44, ankleX: 38, ankleY: 430, footRx: 24 }
+      };
+
+      const colorways = {
+        black:   { name: "TRIPLE BLACK", primary: "#18181b", secondary: "#27272a", accent: "#00f59b", denim: "#1f2937" },
+        cream:   { name: "CREAM / BEIGE", primary: "#e7e0d2", secondary: "#c8bea8", accent: "#18181b", denim: "#6b8ba4" },
+        red:     { name: "NORTH POLE RED", primary: "#dc2626", secondary: "#991b1b", accent: "#f4f7f5", denim: "#2563eb" },
+        emerald: { name: "EMERALD", primary: "#059669", secondary: "#065f46", accent: "#00f59b", denim: "#1e3a8a" },
+        ice:     { name: "ICE BLUE", primary: "#38bdf8", secondary: "#0284c7", accent: "#ffffff", denim: "#3b82f6" },
+        denim:   { name: "RAW DENIM", primary: "#2563eb", secondary: "#1d4ed8", accent: "#ffe600", denim: "#1e40af" }
+      };
+
+      const wardrobe = {
+        headgear: [
+          { id: "none", label: "None" },
+          { id: "durag", label: "Durag + Tails" },
+          { id: "beanie", label: "Beanie" },
+          { id: "skullcap", label: "Skull Cap" },
+          { id: "bucket", label: "Bucket Hat" },
+          { id: "fitted", label: "Fitted Cap" },
+          { id: "santahat", label: "Classic Santa Hat" },
+          { id: "durag_shades", label: "Durag + Shades" }
+        ],
+        tops: [
+          { id: "none", label: "None" },
+          { id: "bolabsp_polo", label: "Bolabsp Polo" },
+          { id: "hoodie", label: "Baggy Hoodie" },
+          { id: "tee", label: "Baggy Graphic Tee" },
+          { id: "suit", label: "Corporate Suit + Tie" },
+          { id: "flannel", label: "Flannel" },
+          { id: "puffer", label: "Puffer" },
+          { id: "dress", label: "Dress Shirt" }
+        ],
+        bottoms: [
+          { id: "none", label: "None (Boxers)" },
+          { id: "jorts", label: "Baggy Jorts" },
+          { id: "sweats", label: "Sweatpants" },
+          { id: "cargo", label: "Cargos" },
+          { id: "slacks", label: "Corporate Slacks" },
+          { id: "jeans", label: "Stacked Jeans" }
+        ],
+        shoes: [
+          { id: "none", label: "None" },
+          { id: "palms", label: "Palms / Slides" },
+          { id: "nike", label: "Nike-Style Sneakers" },
+          { id: "loafers", label: "Loafers" },
+          { id: "timbs", label: "Timbs" },
+          { id: "chelsea", label: "Chelsea Boots" }
+        ],
+        accessories: [
+          { id: "none", label: "None" },
+          { id: "trouser_chain", label: "Trouser Chain" },
+          { id: "watch", label: "Gold Watch" },
+          { id: "chain", label: "Chain" },
+          { id: "shades", label: "Shades" },
+          { id: "crossbody", label: "Crossbody Bag" },
+          { id: "briefcase", label: "Briefcase" }
+        ]
+      };
+
+      const state = {
+        build: "average",
+        colorway: "red",
+        category: "headgear",
+        headgear: "none",
+        tops: "none",
+        bottoms: "none",
+        shoes: "none",
+        accessories: "none"
+      };
+
+      function getLabel(cat, id) {
+        const found = wardrobe[cat].find((x) => x.id === id);
+        return found ? found.label : "None";
+      }
+
+      function buildBottomsSVG(id, b, c) {
+        if (id === "none") return "";
+        const pad = 10;
+        const top = b.waistY - 12;
+        const wL = CX - Math.max(b.waistHalfW, b.hipHalfW) - pad;
+        const wR = CX + Math.max(b.waistHalfW, b.hipHalfW) + pad;
+        const out = b.legSpread + b.thighWidth / 2 + 12;
+        const inseam = b.pelvisBottomY + 8;
+
+        if (id === "jorts") {
+          const jBot = b.waistY + 96;
+          return `<path d="M ${wL} ${top} L ${wR} ${top} L ${CX + out + 4} ${jBot} L ${CX + 5} ${jBot} L ${CX} ${inseam} L ${CX - 5} ${jBot} L ${CX - out - 4} ${jBot} Z" fill="${c.denim}" /><rect x="${wL}" y="${top}" width="${wR - wL}" height="11" fill="rgba(0,0,0,0.35)" />`;
+        }
+        const pBot = b.ankleY - 4;
+        if (id === "sweats") {
+          return `<path d="M ${wL} ${top} L ${wR} ${top} L ${CX + out} ${pBot} L ${CX + 5} ${pBot} L ${CX} ${inseam} L ${CX - 5} ${pBot} L ${CX - out} ${pBot} Z" fill="${c.primary}" /><rect x="${wL}" y="${top}" width="${wR - wL}" height="12" rx="3" fill="${c.secondary}" /><line x1="${CX - out + 8}" y1="${top + 18}" x2="${CX - out + 10}" y2="${pBot - 10}" stroke="${c.accent}" stroke-width="2.8" /><line x1="${CX + out - 8}" y1="${top + 18}" x2="${CX + out - 10}" y2="${pBot - 10}" stroke="${c.accent}" stroke-width="2.8" />`;
+        }
+        if (id === "cargo") {
+          return `<path d="M ${wL} ${top} L ${wR} ${top} L ${CX + out + 2} ${pBot} L ${CX + 5} ${pBot} L ${CX} ${inseam} L ${CX - 5} ${pBot} L ${CX - out - 2} ${pBot} Z" fill="${c.primary}" /><rect x="${CX - out - 6}" y="${top + 52}" width="22" height="36" rx="4" fill="${c.secondary}" /><rect x="${CX + out - 16}" y="${top + 52}" width="22" height="36" rx="4" fill="${c.secondary}" />`;
+        }
+        if (id === "slacks") {
+          return `<path d="M ${wL + 2} ${top} L ${wR - 2} ${top} L ${CX + out - 5} ${pBot} L ${CX + 6} ${pBot} L ${CX} ${inseam} L ${CX - 6} ${pBot} L ${CX - out + 5} ${pBot} Z" fill="${c.primary}" /><rect x="${wL}" y="${top - 1}" width="${wR - wL}" height="10" fill="#060807" /><rect x="${CX - 9}" y="${top - 1}" width="18" height="10" fill="#eab308" />`;
+        }
+        return `<path d="M ${wL} ${top} L ${wR} ${top} L ${CX + out} ${pBot + 2} L ${CX + 5} ${pBot + 2} L ${CX} ${inseam} L ${CX - 5} ${pBot + 2} L ${CX - out} ${pBot + 2} Z" fill="${c.denim}" />`;
+      }
+
+      function buildTopsSVG(id, b, c) {
+        if (id === "none") return "";
+        const ease = 14;
+        const shY = b.shoulderY - 6;
+        const hemY = b.waistY + 26;
+        const sL = CX - b.shoulderHalfW - ease;
+        const sR = CX + b.shoulderHalfW + ease;
+        const bL = CX - b.bellyBow - ease - 6;
+        const bR = CX + b.bellyBow + ease + 6;
+        const hL = CX - Math.max(b.waistHalfW, b.hipHalfW) - ease;
+        const hR = CX + Math.max(b.waistHalfW, b.hipHalfW) + ease;
+        const torso = `M ${sL} ${shY} L ${sR} ${shY} C ${bR + 8} ${shY + 42}, ${bR + 10} ${hemY - 40}, ${hR} ${hemY} L ${hL} ${hemY} C ${bL - 10} ${hemY - 40}, ${bL - 8} ${shY + 42}, ${sL} ${shY} Z`;
+        const shortArms = `<path d="M ${sL + 6} ${shY + 4} L ${CX - b.armEndX - 18} ${shY + 52} L ${CX - b.armEndX + 8} ${shY + 78} L ${sL + 22} ${shY + 48} Z" fill="${c.primary}" /><path d="M ${sR - 6} ${shY + 4} L ${CX + b.armEndX + 18} ${shY + 52} L ${CX + b.armEndX - 8} ${shY + 78} L ${sR - 22} ${shY + 48} Z" fill="${c.primary}" />`;
+        const longArms = `<path d="M ${sL + 10} ${shY + 12} Q ${CX - b.armEndX - 10} ${shY + 62} ${CX - b.armEndX} ${b.armEndY - 8}" stroke="${c.primary}" stroke-width="${b.armStroke + 12}" stroke-linecap="round" fill="none" /><path d="M ${sR - 10} ${shY + 12} Q ${CX + b.armEndX + 10} ${shY + 62} ${CX + b.armEndX} ${b.armEndY - 8}" stroke="${c.primary}" stroke-width="${b.armStroke + 12}" stroke-linecap="round" fill="none" />`;
+
+        if (id === "bolabsp_polo") {
+          return `${shortArms}<path d="${torso}" fill="${c.primary}" /><rect x="${CX - 50}" y="${shY + 56}" width="100" height="24" rx="4" fill="#060807" stroke="${c.accent}" stroke-width="1.8" /><text x="${CX}" y="${shY + 72}" text-anchor="middle" font-size="11" font-family="Arial Black, sans-serif" fill="${c.accent}">BOLABSP</text>`;
+        }
+        if (id === "hoodie") {
+          return `${longArms}<path d="${torso}" fill="${c.primary}" /><rect x="${CX - 42}" y="${shY + 48}" width="84" height="24" fill="rgba(0,0,0,0.45)" stroke="${c.accent}" stroke-width="1.5" /><text x="${CX}" y="${shY + 64}" text-anchor="middle" font-size="10" font-family="Arial Black, sans-serif" fill="#ffffff">NO L'S</text>`;
+        }
+        if (id === "suit") {
+          return `${longArms}<path d="${torso}" fill="${c.primary}" /><path d="M ${CX - 26} ${shY} L ${CX + 26} ${shY} L ${CX + 16} ${hemY - 4} L ${CX - 16} ${hemY - 4} Z" fill="#f4f7f5" /><path d="M ${CX - 5} ${shY + 14} L ${CX + 5} ${shY + 14} L ${CX + 9} ${shY + 84} L ${CX} ${shY + 104} L ${CX - 9} ${shY + 84} Z" fill="#ff3b5c" />`;
+        }
+        if (id === "flannel") {
+          return `${longArms}<path d="${torso}" fill="${c.primary}" /><rect x="${CX - 28}" y="${shY}" width="56" height="${hemY - shY}" fill="#f4f7f5" />`;
+        }
+        if (id === "puffer") {
+          return `<path d="M ${sL + 10} ${shY + 12} Q ${CX - b.armEndX - 10} ${shY + 62} ${CX - b.armEndX} ${b.armEndY - 8}" stroke="${c.primary}" stroke-width="${b.armStroke + 20}" stroke-linecap="round" fill="none" /><path d="M ${sR - 10} ${shY + 12} Q ${CX + b.armEndX + 10} ${shY + 62} ${CX + b.armEndX} ${b.armEndY - 8}" stroke="${c.primary}" stroke-width="${b.armStroke + 20}" stroke-linecap="round" fill="none" /><path d="${torso}" fill="${c.primary}" />`;
+        }
+        if (id === "dress") {
+          return `<path d="M ${sL + 10} ${shY + 12} Q ${CX - b.armEndX - 10} ${shY + 62} ${CX - b.armEndX} ${b.armEndY - 8}" stroke="#f4f7f5" stroke-width="${b.armStroke + 10}" stroke-linecap="round" fill="none" /><path d="M ${sR - 10} ${shY + 12} Q ${CX + b.armEndX + 10} ${shY + 62} ${CX + b.armEndX} ${b.armEndY - 8}" stroke="#f4f7f5" stroke-width="${b.armStroke + 10}" stroke-linecap="round" fill="none" /><path d="${torso}" fill="#f4f7f5" />`;
+        }
+        return `${shortArms}<path d="${torso}" fill="${c.primary}" /><text x="${CX}" y="${shY + 76}" text-anchor="middle" font-size="13" font-family="Arial Black, sans-serif" fill="${c.accent}">DRIP</text>`;
+      }
+
+      function buildShoesSVG(id, b, c) {
+        if (id === "none") return "";
+        const lCx = CX - b.ankleX;
+        const rCx = CX + b.ankleX;
+        const y = b.ankleY - 6;
+        const sw = Math.max(46, b.footRx * 2.25);
+        const fill = id === "nike" ? "#f4f7f5" : id === "timbs" ? "#c28b42" : "#18181b";
+        return `<rect x="${lCx - sw / 2 - 3}" y="${y - 4}" width="${sw}" height="18" rx="5" fill="${fill}" /><rect x="${rCx - sw / 2 + 3}" y="${y - 4}" width="${sw}" height="18" rx="5" fill="${fill}" /><rect x="${lCx - 12}" y="${y + 2}" width="24" height="5" fill="${c.accent}" /><rect x="${rCx - 12}" y="${y + 2}" width="24" height="5" fill="${c.accent}" />`;
+      }
+
+      function buildHeadgearSVG(id, b, c) {
+        if (id === "none") return "";
+        const hL = CX - b.headRx - 2;
+        const hR = CX + b.headRx + 2;
+        const topY = b.headCy - b.headRy;
+        const browY = b.headCy - 24;
+
+        if (id === "durag" || id === "durag_shades") {
+          const shades = id === "durag_shades" ? `<rect x="${CX - 35}" y="${b.headCy - 15}" width="30" height="14" rx="3" fill="#060807" stroke="${c.accent}" stroke-width="1.6" /><rect x="${CX + 5}" y="${b.headCy - 15}" width="30" height="14" rx="3" fill="#060807" stroke="${c.accent}" stroke-width="1.6" />` : "";
+          return `<path d="M ${hL} ${browY + 2} C ${hL} ${topY - 10}, ${hR} ${topY - 10}, ${hR} ${browY + 2} Z" fill="${c.primary}" /><path d="M ${hR - 4} ${browY + 1} C ${hR + 18} ${browY + 24}, ${hR + 16} ${browY + 68}, ${hR + 2} ${browY + 104} L ${hR - 8} ${browY + 100} Z" fill="${c.primary}" />${shades}`;
+        }
+        if (id === "bucket") {
+          return `<path d="M ${hL + 8} ${browY - 4} L ${hL + 16} ${topY - 4} L ${hR - 16} ${topY - 4} L ${hR - 8} ${browY - 4} Z" fill="${c.primary}" /><path d="M ${hL - 18} ${browY + 2} Q ${CX} ${browY - 16} ${hR + 18} ${browY + 2} Q ${CX} ${browY + 9} ${hL - 18} ${browY + 2} Z" fill="${c.secondary}" stroke="${c.accent}" stroke-width="1.2" />`;
+        }
+        if (id === "santahat") {
+          return `<path d="M ${hL} ${browY} C ${CX - 34} ${topY - 24}, ${CX + 30} ${topY - 32}, ${hR + 18} ${browY - 16} Z" fill="#dc2626" /><rect x="${hL - 6}" y="${browY - 10}" width="${hR - hL + 12}" height="16" rx="8" fill="#f4f7f5" /><circle cx="${hR + 20}" cy="${browY - 14}" r="11" fill="#f4f7f5" />`;
+        }
+        if (id === "fitted") {
+          return `<path d="M ${hL + 2} ${browY - 1} C ${hL + 2} ${topY - 8}, ${hR - 2} ${topY - 8}, ${hR - 2} ${browY - 1} Z" fill="${c.primary}" /><path d="M ${hL - 12} ${browY - 1} L ${hR + 12} ${browY - 1} Q ${CX} ${browY + 9} ${hL - 12} ${browY - 1} Z" fill="${c.secondary}" />`;
+        }
+        if (id === "skullcap") {
+          return `<path d="M ${hL + 2} ${browY + 2} C ${hL + 2} ${topY - 6}, ${hR - 2} ${topY - 6}, ${hR - 2} ${browY + 2} Q ${CX} ${browY - 5} ${hL + 2} ${browY + 2} Z" fill="${c.primary}" />`;
+        }
+        return `<path d="M ${hL} ${browY + 2} C ${hL} ${topY - 14}, ${hR} ${topY - 14}, ${hR} ${browY + 2} Z" fill="${c.primary}" /><rect x="${hL - 4}" y="${browY - 11}" width="${hR - hL + 8}" height="16" rx="6" fill="${c.secondary}" />`;
+      }
+
+      function buildAccessoriesSVG(id, b, c) {
+        if (id === "none") return "";
+        if (id === "trouser_chain") {
+          const wx = CX + b.waistHalfW * 0.72;
+          const wy = b.waistY - 4;
+          const tx = CX + b.legSpread + b.thighWidth * 0.45;
+          const ty = b.waistY + 76;
+          return `<path d="M ${wx} ${wy} Q ${wx + 24} ${wy + 34} ${tx} ${ty}" stroke="#f4f7f5" stroke-width="4.5" fill="none" stroke-dasharray="5 2.5" /><circle cx="${wx}" cy="${wy}" r="5" fill="${c.accent}" />`;
+        }
+        if (id === "watch") {
+          const wx = CX - b.armEndX;
+          const wy = b.armEndY - 14;
+          return `<rect x="${wx - 12}" y="${wy}" width="24" height="10" rx="3" fill="#eab308" /><circle cx="${wx}" cy="${wy + 5}" r="6.5" fill="#060807" stroke="#facc15" stroke-width="2" />`;
+        }
+        if (id === "chain") {
+          return `<path d="M ${CX - 26} ${b.shoulderY + 2} Q ${CX} ${b.shoulderY + 62} ${CX + 26} ${b.shoulderY + 2}" stroke="#f4f7f5" stroke-width="5" fill="none" stroke-dasharray="6 2" />`;
+        }
+        if (id === "shades") {
+          return `<rect x="${CX - 36}" y="${b.headCy - 15}" width="32" height="14" rx="3" fill="#060807" stroke="${c.accent}" stroke-width="1.5" /><rect x="${CX + 4}" y="${b.headCy - 15}" width="32" height="14" rx="3" fill="#060807" stroke="${c.accent}" stroke-width="1.5" />`;
+        }
+        if (id === "crossbody") {
+          return `<line x1="${CX - b.shoulderHalfW * 0.85}" y1="${b.shoulderY}" x2="${CX + b.waistHalfW * 0.72}" y2="${b.waistY - 12}" stroke="#060807" stroke-width="8" /><rect x="${CX + b.waistHalfW * 0.35}" y="${b.waistY - 46}" width="42" height="34" rx="6" fill="#18181b" stroke="${c.accent}" stroke-width="2" />`;
+        }
+        const bx = CX + b.armEndX - 18;
+        const by = b.armEndY + 2;
+        return `<g transform="translate(${bx},${by})"><rect x="14" y="0" width="22" height="10" rx="4" fill="none" stroke="#18181b" stroke-width="4" /><rect x="0" y="8" width="50" height="36" rx="4" fill="#451a03" /></g>`;
+      }
+
+      function renderSanta() {
+        const b = builds[state.build];
+        const c = colorways[state.colorway];
+        document.getElementById("build-label").textContent = b.label;
+
+        document.getElementById("layer-shadow").innerHTML = `<ellipse cx="${CX}" cy="448" rx="${b.shadowRx}" ry="14" fill="rgba(0,0,0,0.7)" />`;
+        document.getElementById("layer-legs").innerHTML = `<rect x="${CX - b.legSpread - b.thighWidth / 2}" y="${b.waistY + 12}" width="${b.thighWidth}" height="${b.ankleY - b.waistY - 12}" rx="${b.thighWidth * 0.42}" fill="#f3c6a5" /><rect x="${CX + b.legSpread - b.thighWidth / 2}" y="${b.waistY + 12}" width="${b.thighWidth}" height="${b.ankleY - b.waistY - 12}" rx="${b.thighWidth * 0.42}" fill="#f3c6a5" />`;
+        document.getElementById("layer-shoes").innerHTML = buildShoesSVG(state.shoes, b, c);
+        document.getElementById("layer-torso").innerHTML = `<path d="M ${CX - b.armStartX} ${b.shoulderY + 12} Q ${CX - b.armEndX - 10} ${b.shoulderY + 62} ${CX - b.armEndX} ${b.armEndY}" stroke="#f3c6a5" stroke-width="${b.armStroke}" stroke-linecap="round" fill="none" /><path d="M ${CX + b.armStartX} ${b.shoulderY + 12} Q ${CX + b.armEndX + 10} ${b.shoulderY + 62} ${CX + b.armEndX} ${b.armEndY}" stroke="#f3c6a5" stroke-width="${b.armStroke}" stroke-linecap="round" fill="none" /><path d="M ${CX - b.shoulderHalfW} ${b.shoulderY} L ${CX + b.shoulderHalfW} ${b.shoulderY} C ${CX + b.bellyBow + 8} ${b.shoulderY + 45}, ${CX + b.bellyBow + 10} ${b.waistY - 26}, ${CX + b.waistHalfW} ${b.waistY + 14} L ${CX - b.waistHalfW} ${b.waistY + 14} C ${CX - b.bellyBow - 10} ${b.waistY - 26}, ${CX - b.bellyBow - 8} ${b.shoulderY + 45}, ${CX - b.shoulderHalfW} ${b.shoulderY} Z" fill="#f3c6a5" />`;
+        document.getElementById("layer-boxers").innerHTML = `<path d="M ${CX - b.hipHalfW} ${b.waistY - 6} L ${CX + b.hipHalfW} ${b.waistY - 6} L ${CX + b.hipHalfW - 4} ${b.pelvisBottomY} L ${CX - b.hipHalfW + 4} ${b.pelvisBottomY} Z" fill="#dc2626" /><rect x="${CX - b.hipHalfW}" y="${b.waistY - 12}" width="${b.hipHalfW * 2}" height="12" fill="#f4f7f5" />`;
+        document.getElementById("layer-bottoms").innerHTML = buildBottomsSVG(state.bottoms, b, c);
+        document.getElementById("layer-tops").innerHTML = buildTopsSVG(state.tops, b, c);
+        document.getElementById("layer-head").innerHTML = `<rect x="${CX - b.neckHalfW}" y="${b.headCy + b.headRy - 12}" width="${b.neckHalfW * 2}" height="32" rx="10" fill="#e8b48e" /><ellipse cx="${CX}" cy="${b.headCy}" rx="${b.headRx}" ry="${b.headRy}" fill="#f3c6a5" /><circle cx="${CX - 17}" cy="${b.headCy - 6}" r="4.3" fill="#060807" /><circle cx="${CX + 17}" cy="${b.headCy - 6}" r="4.3" fill="#060807" /><path d="M ${CX - b.headRx + 2} ${b.headCy + 12} C ${CX - b.headRx - 4} ${b.headCy + 56}, ${CX - 24} ${b.headCy + 84}, ${CX} ${b.headCy + 86} C ${CX + 24} ${b.headCy + 84}, ${CX + b.headRx + 4} ${b.headCy + 56}, ${CX + b.headRx - 2} ${b.headCy + 12} Z" fill="#f4f7f5" />`;
+        document.getElementById("layer-headgear").innerHTML = buildHeadgearSVG(state.headgear, b, c);
+        document.getElementById("layer-accessories").innerHTML = buildAccessoriesSVG(state.accessories, b, c);
+
+        let score = 12;
+        if (state.headgear !== "none") score += 18;
+        if (state.tops !== "none") score += 22;
+        if (state.bottoms !== "none") score += 18;
+        if (state.shoes !== "none") score += 16;
+        if (state.accessories !== "none") score += 14;
+        score = Math.min(100, score);
+
+        const caption =
+          state.tops === "bolabsp_polo" ? "Certified Bolabsp Holiday Fit" :
+          state.tops === "suit" ? "Boardroom Santa // Executive Drip" :
+          score >= 80 ? "December Outside Energy" :
+          score >= 45 ? "Solid North Pole Rotation" : "Base Santa (Boxers Only)";
+
+        document.getElementById("drip-caption").textContent = caption;
+        document.getElementById("drip-score").textContent = `${score} / 100`;
+        document.getElementById("vibe-fill").style.width = `${score}%`;
+
+        if (unlocked) {
+          document.getElementById("share-card-svg").innerHTML = document.getElementById("santa-svg").innerHTML;
+          document.getElementById("share-card-caption").textContent = caption;
+          document.getElementById("share-card-meta").textContent =
+            `${state.build.toUpperCase()} • ${getLabel("tops", state.tops)} • ${getLabel("bottoms", state.bottoms)} • ${score}/100`;
+          document.getElementById("apprec-santa-svg").innerHTML = document.getElementById("santa-svg").innerHTML;
+          document.getElementById("apprec-fit-caption").textContent = caption;
+          document.getElementById("apprec-fit-meta").textContent =
+            `${state.build.toUpperCase()} • ${getLabel("tops", state.tops)} • ${getLabel("bottoms", state.bottoms)} • ${score}/100`;
+        }
+      }
+
+      const santaSvg = document.getElementById("santa-svg");
+      santaSvg.addEventListener("click", triggerSwagHo);
+      santaSvg.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); triggerSwagHo(); }
+      });
+
+      function renderItems() {
+        const grid = document.getElementById("items-grid");
+        grid.innerHTML = "";
+        wardrobe[state.category].forEach((item) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "item-btn" + (state[state.category] === item.id ? " active" : "");
+          btn.textContent = item.label;
+          btn.addEventListener("click", () => { state[state.category] = item.id; renderItems(); renderSanta(); });
+          grid.appendChild(btn);
+        });
+      }
+
+      function renderSwatches() {
+        const row = document.getElementById("swatch-row");
+        row.innerHTML = "";
+        Object.entries(colorways).forEach(([key, val]) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "swatch-btn" + (state.colorway === key ? " active" : "");
+          btn.style.background = `radial-gradient(circle at 30% 30%, ${val.accent}, ${val.primary} 55%, #060807 100%)`;
+          btn.title = val.name;
+          btn.addEventListener("click", () => {
+            state.colorway = key;
+            document.getElementById("colorway-name").textContent = val.name;
+            renderSwatches(); renderSanta();
+          });
+          row.appendChild(btn);
+        });
+      }
+
+      document.querySelectorAll(".build-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.build = btn.getAttribute("data-build");
+          document.querySelectorAll(".build-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          renderSanta();
+        });
+      });
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.category = btn.getAttribute("data-cat");
+          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+          renderItems();
+        });
+      });
+
+      document.getElementById("btn-street").addEventListener("click", () => {
+        state.colorway = "black"; document.getElementById("colorway-name").textContent = colorways.black.name;
+        state.headgear = "durag_shades"; state.tops = "bolabsp_polo"; state.bottoms = "jorts"; state.shoes = "nike"; state.accessories = "trouser_chain";
+        renderSwatches(); renderItems(); renderSanta(); showToast("STREETWEAR PRESET APPLIED");
+      });
+
+      document.getElementById("btn-corp").addEventListener("click", () => {
+        state.colorway = "black"; document.getElementById("colorway-name").textContent = colorways.black.name;
+        state.headgear = "none"; state.tops = "suit"; state.bottoms = "slacks"; state.shoes = "loafers"; state.accessories = "watch";
+        renderSwatches(); renderItems(); renderSanta(); showToast("CORPORATE MODE APPLIED");
+      });
+
+      document.getElementById("btn-reset").addEventListener("click", () => {
+        state.headgear = "none"; state.tops = "none"; state.bottoms = "none"; state.shoes = "none"; state.accessories = "none";
+        renderItems(); renderSanta(); showToast("RESET TO BASE SANTA");
+      });
+
+      document.getElementById("btn-random").addEventListener("click", () => {
+        const keys = Object.keys(colorways);
+        state.colorway = keys[Math.floor(Math.random() * keys.length)];
+        document.getElementById("colorway-name").textContent = colorways[state.colorway].name;
+        const pick = (arr) => arr[Math.floor(Math.random() * arr.length)].id;
+        state.headgear = pick(wardrobe.headgear.slice(1));
+        state.tops = pick(wardrobe.tops.slice(1));
+        state.bottoms = pick(wardrobe.bottoms.slice(1));
+        state.shoes = pick(wardrobe.shoes.slice(1));
+        state.accessories = pick(wardrobe.accessories.slice(1));
+        renderSwatches(); renderItems(); renderSanta();
+      });
+
+      // ==========================================================
+      // 7. CLEAN SHARE TEXT (ZERO blob: URLs) + PNG EXPORT
+      // ==========================================================
+      function buildCleanShareText() {
+        return SHARE_MESSAGE;
+      }
+
+      function renderExportPNG(callback) {
+        try {
+          const svgStr = new XMLSerializer().serializeToString(document.getElementById("santa-svg"));
+          const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.getElementById("export-canvas");
+            const ctx = canvas.getContext("2d");
+            const g = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+            g.addColorStop(0, "#0c1f17");
+            g.addColorStop(0.55, "#060807");
+            g.addColorStop(1, "#240c14");
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = "#00f59b";
+            ctx.lineWidth = 6;
+            ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
+            ctx.fillStyle = "#00f59b";
+            ctx.font = "bold 26px monospace";
+            ctx.fillText("HOLIDAY.OS // 12.25.26", 56, 78);
+            ctx.drawImage(img, 115, 114, 490, 610);
+            ctx.fillStyle = "#f4f7f5";
+            ctx.font = "bold 32px sans-serif";
+            ctx.fillText(document.getElementById("drip-caption").textContent, 56, 796);
+            ctx.fillStyle = "#00f59b";
+            ctx.font = "22px monospace";
+            ctx.fillText(`${state.build.toUpperCase()} • ${document.getElementById("drip-score").textContent}`, 56, 842);
+            URL.revokeObjectURL(url);
+            canvas.toBlob((pngBlob) => callback(pngBlob, canvas.toDataURL("image/png")), "image/png");
+          };
+          img.onerror = () => { URL.revokeObjectURL(url); showToast("PNG RENDER FAILED"); };
+          img.src = url;
+        } catch (_e) { showToast("EXPORT ERROR"); }
+      }
+
+      function downloadPNG() {
+        renderExportPNG((_blob, dataUrl) => {
+          const a = document.createElement("a");
+          a.download = "holiday-os-santa.png";
+          a.href = dataUrl;
+          a.click();
+          showToast("PNG SAVED — holiday-os-santa.png");
+        });
+      }
+
+      async function shareCard(platform) {
+        const text = SHARE_MESSAGE;
+        renderExportPNG(async (pngBlob, dataUrl) => {
+          try {
+            if (pngBlob && navigator.canShare) {
+              const pngFile = new File([pngBlob], "holiday-os-santa.png", { type: "image/png" });
+              if (navigator.canShare({ files: [pngFile] })) {
+                await navigator.share({ title: "HOLIDAY.OS // SANTA DROP (12.25.26)", text, files: [pngFile] });
+                await visitorTracker.markShared();
+                showToast(`SHARED TO ${platform.toUpperCase()} WITH PNG!`);
+                return;
+              }
+            }
+          } catch (_e) {}
+
+          if (dataUrl) {
+            const a = document.createElement("a");
+            a.download = "holiday-os-santa.png";
+            a.href = dataUrl;
+            a.click();
+          }
+          copyText(text, `PNG saved — attach it in ${platform}!`);
+          await visitorTracker.markShared();
+
+          if (platform === "WhatsApp") {
+            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+          } else if (platform === "Snapchat") {
+            window.open("https://www.snapchat.com/", "_blank", "noopener,noreferrer");
+          }
+        });
+      }
+
+      document.getElementById("btn-save-png-top").addEventListener("click", downloadPNG);
+      document.getElementById("btn-save-png").addEventListener("click", () => shareCard("Gallery"));
+      document.getElementById("btn-copy-summary").addEventListener("click", () => copyText(buildCleanShareText(), "CLEAN FIT SUMMARY COPIED"));
+      document.getElementById("btn-copy-fit").addEventListener("click", () => copyText(buildCleanShareText(), "CLEAN FIT TEXT COPIED"));
+
+      // ==========================================================
+      // 8. WHAT'S NEXT TROLL FLOW + 3D DRAG/FLIP APPRECIATION
+      // ==========================================================
+      const screenGiftTroll = document.getElementById("screen-gift-troll");
+      const screenAppreciation = document.getElementById("screen-appreciation");
+      const btnShowMe = document.getElementById("btn-show-me");
+      const btnLeaveIt = document.getElementById("btn-leave-it");
+      const flipScene = document.getElementById("flip-scene");
+      const apprecFlipCard = document.getElementById("apprec-flip-card");
+      const apprecShareDock = document.getElementById("apprec-share-dock");
+      const btnFlipCard = document.getElementById("btn-flip-card");
+      const ratingBadge = document.getElementById("apprec-rating-badge");
+      const ratingLabel = document.getElementById("rating-label");
+
+      let showMeTaps = 0;
+      let selectedRating = 0;
+      let isFlipped = false;
+      let currentAngle = 0;
+
+      function syncAppreciationDock() {
+        const showBack = isFlipped;
+        apprecShareDock.classList.toggle("hidden", !showBack);
+        requestAnimationFrame(() => {
+          apprecShareDock.classList.toggle("revealed", showBack);
+        });
+        btnFlipCard.textContent = showBack ? "FLIP TO APPRECIATION" : "FLIP CARD";
+      }
+
+      function setCardFlipped(flipped) {
+        isFlipped = Boolean(flipped);
+        currentAngle = isFlipped ? 180 : 0;
+        apprecFlipCard.classList.remove("dragging");
+        apprecFlipCard.style.transform = `rotateY(${currentAngle}deg)`;
+        syncAppreciationDock();
+      }
+
+      function applyTrollButtonScale() {
+        const leaveScale = Math.min(1.75, 1 + showMeTaps * 0.24);
+        const showScale = Math.max(0.58, 1 - showMeTaps * 0.14);
+        btnLeaveIt.style.transform = `scale(${leaveScale.toFixed(2)})`;
+        btnShowMe.style.transform = `scale(${showScale.toFixed(2)})`;
+      }
+
+      function enterAppreciation(withGiftBurst) {
+        renderSanta();
+        setCardFlipped(false);
+        screenGiftTroll.classList.add("hidden");
+
+        const reveal = () => {
+          screenAppreciation.classList.remove("hidden");
+          visitorTracker.onReachAppreciationCard();
+        };
+
+        if (withGiftBurst) {
+          flashCurtain.classList.add("bang");
+          burstConfetti(window.innerWidth / 2, window.innerHeight / 2, 460, 1.95);
+          playTone("sine", 140, 38, 0.3, 0.45);
+          playTone("triangle", 987.77, 0, 0.25, 0.14);
+          setTimeout(() => {
+            flashCurtain.classList.remove("bang");
+            reveal();
+          }, 150);
+        } else {
+          reveal();
+        }
+      }
+
+      document.getElementById("btn-whats-next").addEventListener("click", () => {
+        showMeTaps = 0;
+        applyTrollButtonScale();
+        screenAppreciation.classList.add("hidden");
+        screenGiftTroll.classList.remove("hidden");
+      });
+
+      btnShowMe.addEventListener("click", () => {
+        showMeTaps++;
+        applyTrollButtonScale();
+        playTone("triangle", 520 + showMeTaps * 120, 0, 0.12, 0.1);
+        if (showMeTaps >= 3) {
+          enterAppreciation(true);
+        }
+      });
+
+      btnLeaveIt.addEventListener("click", () => {
+        enterAppreciation(false);
+      });
+
+      document.querySelectorAll(".star-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedRating = Number(btn.getAttribute("data-rating")) || 0;
+          document.querySelectorAll(".star-btn").forEach((s) => {
+            const val = Number(s.getAttribute("data-rating")) || 0;
+            s.classList.toggle("active", val <= selectedRating);
+          });
+          ratingLabel.textContent = `RATED ${selectedRating} / 5`;
+          ratingBadge.textContent = `${"★".repeat(selectedRating)} ${selectedRating}/5`;
+          visitorTracker.setRating(selectedRating);
+        });
+      });
+
+      btnFlipCard.addEventListener("click", () => {
+        setCardFlipped(!isFlipped);
+      });
+
+      // Finger / Pointer Drag-to-Spin on the 3D Card
+      let dragStartX = 0;
+      let dragDeltaX = 0;
+      let isDraggingCard = false;
+
+      function onCardPointerDown(e) {
+        if (e.target && e.target.closest("button")) return;
+        isDraggingCard = true;
+        dragStartX = e.clientX;
+        dragDeltaX = 0;
+        apprecFlipCard.classList.add("dragging");
+      }
+
+      function onCardPointerMove(e) {
+        if (!isDraggingCard) return;
+        dragDeltaX = e.clientX - dragStartX;
+        const deltaDeg = (dragDeltaX / Math.max(120, flipScene.clientWidth * 0.65)) * 180;
+        const previewAngle = currentAngle + deltaDeg;
+        apprecFlipCard.style.transform = `rotateY(${previewAngle.toFixed(1)}deg)`;
+      }
+
+      function onCardPointerUp() {
+        if (!isDraggingCard) return;
+        isDraggingCard = false;
+        apprecFlipCard.classList.remove("dragging");
+        if (Math.abs(dragDeltaX) > 48) {
+          setCardFlipped(!isFlipped);
+        } else {
+          setCardFlipped(isFlipped);
+        }
+      }
+
+      flipScene.addEventListener("pointerdown", onCardPointerDown);
+      window.addEventListener("pointermove", onCardPointerMove);
+      window.addEventListener("pointerup", onCardPointerUp);
+      window.addEventListener("pointercancel", onCardPointerUp);
+
+      document.getElementById("btn-apprec-whatsapp").addEventListener("click", () => shareCard("WhatsApp"));
+      document.getElementById("btn-apprec-snapchat").addEventListener("click", () => shareCard("Snapchat"));
+      document.getElementById("btn-apprec-download").addEventListener("click", downloadPNG);
+      document.getElementById("btn-share-experience").addEventListener("click", () => {
+        copyText(SHARE_MESSAGE, "EXPERIENCE LINK COPIED");
+        visitorTracker.markShared();
+      });
+
+      document.getElementById("btn-back-to-studio").addEventListener("click", () => {
+        screenAppreciation.classList.add("hidden");
+        screenGiftTroll.classList.add("hidden");
+        setCardFlipped(false);
+        studioEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+
+      syncMuteLabel();
+      updateDeckBadge();
+      renderSwatches();
+      renderItems();
+      renderSanta();
+      syncAppreciationDock();
+      visitorTracker.init();
+    })();
+  </script>
+</body>
+</html>
